@@ -1,0 +1,2 @@
+{ "name": "雙子月圓夜", "short_name": "雙子月圓夜", "start_url": "./", "display": "standalone", "background_color": "#121722", "theme_color": "#1d150e", "orientation": "portrait",
+  "icons": [{ "src": "assets/ui/icon.png", "sizes": "512x512", "type": "image/png" }] }

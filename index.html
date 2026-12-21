@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1d150e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>雙子月圓夜</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="assets/ui/icon.png">
+<link rel="apple-touch-icon" href="assets/ui/icon.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <img id="bg" class="tint" alt="">
+    <img id="sprite" alt="">
+    <div id="topbar">
+      <div id="teamTag" class="hidden"></div>
+      <div id="pageCode"></div>
+    </div>
+    <div id="dialog" class="empty"></div>
+    <div id="choices"></div>
+  </div>
+  <nav id="nav">
+    <button data-nav="scan"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>掃描</button>
+    <button data-nav="items"><svg viewBox="0 0 24 24"><path d="M6 8h12l-1 12H7L6 8zM9 8V6a3 3 0 0 1 6 0v2"/></svg>道具</button>
+    <button data-nav="clues"><svg viewBox="0 0 24 24"><path d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5V5.5zM12 6v13.5"/></svg>線索本</button>
+    <button data-nav="board"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg>任務板</button>
+    <button data-nav="hint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>提示</button>
+  </nav>
+</div>
+<div id="toast"></div>
+
+<script src="js/jsQR.js"></script>
+<script src="js/story.js"></script>
+<script src="js/widgets.js"></script>
+<script src="js/puzzles.js"></script>
+<script src="js/engine.js"></script>
+</body>
+</html>
