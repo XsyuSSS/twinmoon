@@ -1,5 +1,6 @@
 /* 雙子月圓夜｜遊戲引擎 */
 const SAVE_KEY = 'twinmoon-save-v1';
+const APP_VERSION = '第 3 版（12/21 下午）';
 
 const Game = {
   state: null,
@@ -28,7 +29,13 @@ const Game = {
     this.applyLook();
     this.run();
     setTimeout(() => this.checkHash(), 500);
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      // 有新版時，自動換成新版並重新整理一次
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
+    }
   },
 
   /* 連點 5 下打開老師後台 */
@@ -209,6 +216,7 @@ const Game = {
       const t = el('div', { class: 'titleScreen' },
         el('h1', { text: STORY.title }),
         el('p', { text: '2026．聖誕實境解謎' }),
+        el('p', { style: { fontSize: '13px', opacity: .8, position: 'absolute', bottom: '4%' }, text: APP_VERSION }),
         el('button', { class: 'btn gold', text: '開始', onclick: () => { SFX.bell(); t.remove(); res(); } }));
       $('#stage').append(t);
     });
@@ -669,7 +677,7 @@ const Game = {
     const s = this.state;
     const sel = el('select', {});
     Object.keys(STORY.pages).forEach(k => { const o = el('option', { value: k, text: `${k}｜${STORY.pages[k].title}` }); if (k === s.page) o.selected = true; sel.append(o); });
-    const info = el('div', { class: 'mono', html: `組別：${s.team ? STORY.teams[s.team].name : '未選'}　頁碼：${s.page}（第 ${s.step + 1} 步）<br>線索：${s.clues.join('、') || '無'}　道具：${s.items.map(i => STORY.items[i] ? STORY.items[i].name : i).join('、') || '無'}<br>支線分數：<b>${this.score()}</b> 分（完成：${Object.keys(s.side.done).join('、') || '無'}）` });
+    const info = el('div', { class: 'mono', html: `網頁版本：${APP_VERSION}<br>組別：${s.team ? STORY.teams[s.team].name : '未選'}　頁碼：${s.page}（第 ${s.step + 1} 步）<br>線索：${s.clues.join('、') || '無'}　道具：${s.items.map(i => STORY.items[i] ? STORY.items[i].name : i).join('、') || '無'}<br>支線分數：<b>${this.score()}</b> 分（完成：${Object.keys(s.side.done).join('、') || '無'}）` });
     const closeAll = () => document.querySelectorAll('.layer,.diary,.swap').forEach(l => l.remove());
     const jump = (page) => {
       closeAll(); this.activePuzzle = null; this.waitScan = null; this.hintSource = null;
