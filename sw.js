@@ -1,5 +1,5 @@
 /* 離線用：第一次打開網頁時，把所有檔案存進設備。檔案有改，版本號就會變。 */
-const VERSION = 'twinmoon-bddf03c6';
+const VERSION = 'twinmoon-4d46aa94';
 const FILES = [
 "./",
 "assets/bg/B06a.jpg",

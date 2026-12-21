@@ -13,7 +13,7 @@ const SIDE_GAMES = {
     scene.append(img);
     const spots = G.add.map(c => {
       scene.append(el('img', { src: A.ob('OB11'), style: { position: 'absolute', left: c.x + '%', top: c.y + '%', width: c.size + '%', transform: `translate(-50%,-50%)${c.flip ? ' scaleX(-1)' : ''}`, pointerEvents: 'none' } }));
-      return { x: c.x, y: c.y, r: c.size * .75 };
+      return { x: c.x, y: c.y, r: c.size * 1.1 };
     });
     const view = el('div', { style: { width: '100%', maxWidth: '620px', maxHeight: '66vh', overflow: 'auto', borderRadius: '6px', border: '3px solid #5a3f1c', WebkitOverflowScrolling: 'touch' } }, scene);
     const got = new Set();
@@ -171,17 +171,27 @@ const SIDE_GAMES = {
       const bar = el('div', { style: { display: 'flex', gap: '4px', minHeight: '46px', alignItems: 'center' } });
       const cnt = el('div', { class: 'counter' });
       let cur = start, got = [], done = false;
-      const upd = () => { cnt.textContent = `白馬帶著的亡靈：${got.length} / 5`; bar.innerHTML = ''; got.forEach(g => bar.append(el('div', { html: ghostFace(g.f, 42) }))); };
+      const pickBtn = el('button', { class: 'btn small red', text: '帶走這位亡靈', style: { visibility: 'hidden' } });
+      const here = () => ghosts.find(g => g.cell === cur && !got.includes(g));
+      const upd = () => {
+        cnt.textContent = `白馬帶著的亡靈：${got.length} / 5（點下面的亡靈可以放回去）`;
+        bar.innerHTML = '';
+        got.forEach(g => bar.append(el('button', { style: { padding: 0, border: 0, background: 'none' }, html: ghostFace(g.f, 42), onclick: () => {
+          got = got.filter(x => x !== g); board.append(g.el); SFX.tick(); toast('這位亡靈回到原本的地方了。', 1400); upd();
+        } })));
+        pickBtn.style.visibility = here() && !done ? 'visible' : 'hidden';
+      };
+      pickBtn.onclick = () => {
+        const g = here(); if (!g) return;
+        if (got.length >= 5) { toast('白馬一次只能帶 5 位，先放回一位。', 1800); return; }
+        got.push(g); g.el.remove(); SFX.pick(); upd();
+      };
       const draw = () => { horse.style.left = (cur % C) * 100 / C + '%'; horse.style.top = (Math.floor(cur / C) + .1) * 100 / R + '%'; };
       const enter = () => {
-        const g = ghosts.find(g => g.cell === cur && !got.includes(g));
-        if (g) {
-          if (got.length >= 5) toast('白馬一次只能帶 5 位。', 1500);
-          else { got.push(g); g.el.remove(); SFX.pick(); upd(); }
-        }
+        upd();
         if (cur === exit) {
           if (got.length < 5) { toast(`白馬要帶著 5 位亡靈，才能離開迷宮。（現在 ${got.length} 位）`, 2200); return; }
-          done = true;
+          done = true; upd();
           if (got.every(g => g.target)) { SFX.ok(); toast('神明說：就是他們！', 1800); setTimeout(res, 1200); }
           else {
             SFX.bad();
@@ -209,8 +219,8 @@ const SIDE_GAMES = {
       const arrows = el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3,54px)', gap: '6px' } });
       [['', 0], ['▲', -C], ['', 0], ['◀', -1], ['', 0], ['▶', 1], ['', 0], ['▼', C], ['', 0]].forEach(([t, d]) => arrows.append(t ? el('button', { class: 'btn small', text: t, onclick: () => tryMove(cur + d) }) : el('span')));
       body.append(el('button', { class: 'btn small gold', text: '看神明給的畫像', onclick: portrait }),
-        el('div', { class: 'note', text: '拖著白馬在迷宮裡走，走到亡靈身上就會帶走他（一次最多 5 位）。帶滿 5 位後，從「出口」離開，神明才會告訴你對不對。' }),
-        cnt, bar, board, arrows);
+        el('div', { class: 'note', text: '拖著白馬在迷宮裡走。走到亡靈身上，按「帶走這位亡靈」才會帶走他（一次最多 5 位）。帶滿 5 位後，從「出口」離開，神明才會告訴你對不對。' }),
+        cnt, bar, board, pickBtn, arrows);
     };
     build();
     setTimeout(portrait, 300);
