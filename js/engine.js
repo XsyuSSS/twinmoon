@@ -1,6 +1,6 @@
 /* 雙子月圓夜｜遊戲引擎 */
 const SAVE_KEY = 'twinmoon-save-v1';
-const APP_VERSION = '第 3 版（12/21 下午）';
+const APP_VERSION = '第 6 版（12/21 晚上）';
 
 const Game = {
   state: null,

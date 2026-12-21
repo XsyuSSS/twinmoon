@@ -1,7 +1,13 @@
 /* 離線用：第一次打開網頁時，把所有檔案存進設備。檔案有改，版本號就會變。 */
-const VERSION = 'twinmoon-ca62755d';
+const VERSION = 'twinmoon-269e4bb2';
 const FILES = [
 "./",
+"assets/bg/B06a.jpg",
+"assets/bg/B06a2.jpg",
+"assets/bg/B06b.jpg",
+"assets/bg/B06b2.jpg",
+"assets/bg/B06c.jpg",
+"assets/bg/B06c2.jpg",
 "assets/bg/BG01.jpg",
 "assets/bg/BG02.jpg",
 "assets/bg/BG03.jpg",
@@ -17,6 +23,7 @@ const FILES = [
 "assets/bg/BG13b.jpg",
 "assets/bg/BG14.jpg",
 "assets/bg/BG15.jpg",
+"assets/bg/BG16.jpg",
 "assets/bg/PH06.jpg",
 "assets/bg/VID02-start.jpg",
 "assets/bg/VID03-start.jpg",
@@ -55,6 +62,7 @@ const FILES = [
 "assets/ob/OB11.webp",
 "assets/ob/OB12-sq.jpg",
 "assets/ob/OB13-sq.jpg",
+"assets/ob/OB13-tall.jpg",
 "assets/ob/OB13.webp",
 "assets/ob/OB15.webp",
 "assets/ob/OB16.jpg",

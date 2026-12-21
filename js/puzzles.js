@@ -128,6 +128,13 @@ const PUZZLES = {
       };
       scene.append(im, hit);
     });
+    // 小鏡子（陰間組也有機會撿到）
+    if (P.mirror && !game.hasItem('mirror') && !st.mirror) {
+      const m = el('img', { class: 'mirrorImg', src: A.ob('OB04'), style: { left: P.mirror.x + '%', top: P.mirror.y + '%' } });
+      const hit = el('button', { class: 'spot', style: { left: P.mirror.x + '%', top: P.mirror.y + '%', width: '10%' }, 'aria-label': '小鏡子' });
+      hit.onclick = () => { st.mirror = true; game.addItem('mirror'); game.save(); SFX.pick(); m.remove(); hit.remove(); toast('草地上撿到一面「小鏡子」，放進道具欄了。', 3000); };
+      scene.append(m, hit);
+    }
     draw();
     body.append(scene, el('div', { class: 'note', text: '找到的符號（照數字排好）' }), got,
       el('button', { class: 'btn small', text: '打開豬圈密碼表', onclick: () => game.openClues('tables') }));

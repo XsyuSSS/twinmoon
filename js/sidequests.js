@@ -1,206 +1,398 @@
 /* 支線任務的小遊戲。SIDE_GAMES[game](body, game) 回傳 Promise，完成就 resolve */
 
+function seeded(seed) { let s = seed; return () => (s = (s * 48271) % 2147483647) / 2147483647; }
+
 const SIDE_GAMES = {
 
-  /* B01 走失的雞：點擊找物 */
-  chickens: (body) => new Promise(res => {
+  /* ---------- B01 走失的雞：找找看（可以放大、可以用小鏡子） ---------- */
+  chickens: (body, game) => new Promise(res => {
     const G = STORY.sideGames.chickens;
-    const scene = sceneBox(G.bg);
-    let n = 0;
-    const cnt = el('div', { class: 'counter', text: `找到的雞：0 / ${G.spots.length}` });
-    G.spots.forEach((p, i) => {
-      const c = el('img', { src: A.ob('OB11'), style: { position: 'absolute', left: p.x + '%', top: p.y + '%', width: '9%', transform: `translate(-50%,-50%) scaleX(${i % 2 ? -1 : 1})`, cursor: 'pointer' } });
-      c.onclick = () => { if (c.dataset.got) return; c.dataset.got = 1; SFX.pick(); c.classList.add('found'); n++; cnt.textContent = `找到的雞：${n} / ${G.spots.length}`; if (n === G.spots.length) setTimeout(res, 800); };
-      scene.append(c);
+    let zoom = G.zoom;
+    const scene = el('div', { style: { position: 'relative', width: (zoom * 100) + '%', flex: 'none' } });
+    const img = el('img', { src: A.bg(G.bg), style: { width: '100%', display: 'block' } });
+    img.onerror = () => { img.onerror = null; img.src = A.bg(G.fallback); };
+    scene.append(img);
+    const spots = G.spots.slice();
+    (G.add || []).forEach(c => {
+      scene.append(el('img', { src: A.ob('OB11'), style: { position: 'absolute', left: c.x + '%', top: c.y + '%', width: c.size + '%', transform: `translate(-50%,-50%)${c.flip ? ' scaleX(-1)' : ''}`, pointerEvents: 'none' } }));
+      spots.unshift({ x: c.x, y: c.y, r: c.size * .8 });
     });
-    body.append(cnt, scene);
+    const view = el('div', { style: { width: '100%', maxWidth: '760px', height: '58vh', overflow: 'auto', borderRadius: '6px', border: '3px solid #5a3f1c', WebkitOverflowScrolling: 'touch', background: '#000' } }, scene);
+    const got = new Set();
+    const cnt = el('div', { class: 'counter', text: `找到的雞：0 / ${G.need}` });
+    const mark = p => scene.append(el('div', { style: { position: 'absolute', left: p.x + '%', top: p.y + '%', width: (p.r * 2.4) + '%', aspectRatio: '1', transform: 'translate(-50%,-50%)', border: '3px solid #e8261a', borderRadius: '50%', pointerEvents: 'none' } }));
+    scene.addEventListener('click', e => {
+      const r = scene.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * 100, y = (e.clientY - r.top) / r.height * 100;
+      const k = spots.findIndex((p, i) => !got.has(i) && Math.hypot(x - p.x, (y - p.y) * r.height / r.width) < p.r);
+      if (k < 0) { SFX.tick(); return; }
+      got.add(k); SFX.pick(); mark(spots[k]); cnt.textContent = `找到的雞：${Math.min(got.size, G.need)} / ${G.need}`;
+      if (got.size === G.need) setTimeout(res, 900);
+    });
+    const zb = (t, z) => el('button', { class: 'btn small', text: t, onclick: () => { const cx = (view.scrollLeft + view.clientWidth / 2) / scene.offsetWidth, cy = (view.scrollTop + view.clientHeight / 2) / scene.offsetHeight; zoom = z; scene.style.width = (z * 100) + '%'; requestAnimationFrame(() => { view.scrollLeft = cx * scene.offsetWidth - view.clientWidth / 2; view.scrollTop = cy * scene.offsetHeight - view.clientHeight / 2; }); } });
+    body.append(cnt, el('div', { class: 'note', text: '畫面可以上下左右滑動。看到雞就點牠。' }), view, el('div', { style: { display: 'flex', gap: '8px' } }, zb('看全部', 1), zb('放大', 2.2), zb('再放大', 3.4)));
+    if (game.hasItem('mirror')) {
+      const mb = el('button', { class: 'btn small', text: '用小鏡子照一照（用一次就會消失）', onclick: () => {
+        const k = spots.findIndex((p, i) => !got.has(i));
+        if (k < 0) return;
+        const p = spots[k];
+        const ring = el('div', { style: { position: 'absolute', left: p.x + '%', top: p.y + '%', width: (p.r * 5) + '%', aspectRatio: '1', transform: 'translate(-50%,-50%)', borderRadius: '50%', border: '4px solid #fff3b0', boxShadow: '0 0 20px #fff3b0, inset 0 0 20px #fff3b0', pointerEvents: 'none', animation: 'blink .6s 8' } });
+        scene.append(ring); setTimeout(() => ring.remove(), 5000);
+        view.scrollLeft = p.x / 100 * scene.offsetWidth - view.clientWidth / 2; view.scrollTop = p.y / 100 * scene.offsetHeight - view.clientHeight / 2;
+        SFX.bell(); game.dropItem('mirror'); mb.remove();
+        toast('鏡子反射的光，照出了一隻雞的位置！小鏡子用完了。', 3200);
+      } });
+      body.append(mb);
+    }
+    setTimeout(() => { view.scrollLeft = 0; view.scrollTop = 0; }, 100);
   }),
 
-  /* B02 土地公的拐杖：9 片拖曳拼圖 */
-  jigsaw9: (body) => new Promise(res => {
-    const src = 'assets/ob/OB12-sq.jpg', N = 3;
-    const jig = el('div', { class: 'jig', style: { aspectRatio: '1', gridTemplateColumns: 'repeat(3,1fr)', gridTemplateRows: 'repeat(3,1fr)', width: 'min(80vw, 330px)' } });
-    const tray = el('div', { class: 'tray' });
-    const slots = [];
-    for (let k = 0; k < 9; k++) { const s = el('div', { class: 'slot', style: { position: 'relative' } }); s.dataset.k = k; slots.push(s); jig.append(s); }
-    let selected = null, placed = 0;
-    [4, 7, 1, 8, 3, 0, 6, 2, 5].forEach(k => {
-      const p = el('div', { class: 'piece', style: { width: 'calc(min(80vw, 330px) / 3 * .85)', backgroundImage: `url(${src})`, backgroundSize: '300% 300%', backgroundPosition: `${(k % 3) * 50}% ${Math.floor(k / 3) * 50}%` } });
-      const place = slot => {
-        if (!slot || slot.dataset.k != k || slot.dataset.filled) { SFX.bad(); toast('這片好像不是放這裡。', 1400); return false; }
-        slot.dataset.filled = 1; p.remove(); p.className = 'piece placed';
-        Object.assign(p.style, { position: 'absolute', inset: '0', width: '100%', height: '100%' });
-        slot.append(p); SFX.pick(); placed++;
-        if (placed === 9) { SFX.ok(); jig.classList.add('okFlash'); setTimeout(res, 1000); }
-        return true;
-      };
-      p._place = place;
-      draggable(p, { targets: () => slots, onDrop: t => place(t), onTap: () => { if (selected) selected.classList.remove('sel'); selected = p; p.classList.add('sel'); } });
-      tray.append(p);
-    });
-    slots.forEach(s => s.addEventListener('click', () => { if (selected && selected._place(s)) selected = null; }));
-    body.append(el('div', { class: 'note', text: '把碎片拖進框框（或先點碎片、再點位置）' }), jig, tray);
+  /* ---------- B02 土地公的拐杖：滑動拼圖（數字華容道） ---------- */
+  slide: (body) => new Promise(res => {
+    const G = STORY.sideGames.slide, N = G.n;
+    // 從排好的樣子隨機滑 G.moves 步，一定解得開
+    let tiles = [...Array(N * N).keys()];               // tiles[位置] = 哪一片；N*N-1 是空格
+    const rnd = seeded(25122026);
+    let empty = N * N - 1, last = -1;
+    const nbs = p => [p - N, p + N, p % N ? p - 1 : -1, p % N < N - 1 ? p + 1 : -1].filter(q => q >= 0 && q < N * N);
+    for (let i = 0; i < G.moves; i++) {
+      const opts = nbs(empty).filter(q => q !== last);
+      const q = opts[Math.floor(rnd() * opts.length)];
+      [tiles[empty], tiles[q]] = [tiles[q], tiles[empty]]; last = empty; empty = q;
+    }
+    const W = 'min(86vw, 360px)';
+    const board = el('div', { style: { position: 'relative', width: W, aspectRatio: '1', background: '#2a1c12', border: '4px solid #5a3f1c', borderRadius: '6px' } });
+    const nodes = {};
+    for (let k = 0; k < N * N - 1; k++) {
+      const t = el('button', { style: { position: 'absolute', width: `${100 / N}%`, height: `${100 / N}%`, padding: 0, border: '1px solid rgba(40,25,10,.7)', backgroundImage: `url(${G.img})`, backgroundSize: `${N * 100}% ${N * 100}%`, backgroundPosition: `${(k % N) * 100 / (N - 1)}% ${Math.floor(k / N) * 100 / (N - 1)}%`, transition: 'left .15s, top .15s' } });
+      t.onclick = () => move(k);
+      nodes[k] = t; board.append(t);
+    }
+    const draw = () => tiles.forEach((k, p) => { if (nodes[k]) { nodes[k].style.left = (p % N) * 100 / N + '%'; nodes[k].style.top = Math.floor(p / N) * 100 / N + '%'; } });
+    let steps = 0;
+    const stepTxt = el('div', { class: 'counter', text: '移動次數：0' });
+    const move = k => {
+      const p = tiles.indexOf(k);
+      if (!nbs(p).includes(empty)) { SFX.tick(); return; }
+      [tiles[p], tiles[empty]] = [tiles[empty], tiles[p]]; empty = p; steps++; stepTxt.textContent = `移動次數：${steps}`; SFX.tick(); draw();
+      if (tiles.every((k, i) => k === i)) { SFX.ok(); board.classList.add('okFlash'); setTimeout(res, 1100); }
+    };
+    draw();
+    const ref = el('img', { src: G.img, style: { width: '110px', borderRadius: '4px', border: '2px solid #c9a86b' } });
+    body.append(el('div', { class: 'note', text: '點空格旁邊的圖片，它就會滑進空格。' }), stepTxt, board,
+      el('div', { class: 'note', text: '原本的樣子：' }), ref);
   }),
 
-  /* B03 稻草人的願望：記憶翻牌 */
+  /* ---------- B03 稻草人的願望：記憶翻牌（10 種） ---------- */
   memory: (body) => new Promise(res => {
     const words = STORY.sideGames.memory;
-    const deck = words.concat(words).map((w, i) => ({ w, i })).sort((a, b) => ((a.i * 37 + 11) % 17) - ((b.i * 37 + 11) % 17));
-    const grid = el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', width: 'min(92vw, 420px)' } });
-    let open = [], matched = 0, lock = false;
+    const rnd = seeded(1203);
+    const deck = words.concat(words).map(w => ({ w, r: rnd() })).sort((a, b) => a.r - b.r);
+    const cols = words.length > 8 ? 4 : 4;
+    const grid = el('div', { style: { display: 'grid', gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: '7px', width: 'min(92vw, 400px)' } });
+    let open = [], matched = 0, lock = false, tries = 0;
+    const cnt = el('div', { class: 'counter', text: `配對：0 / ${words.length}` });
     deck.forEach(c => {
-      const card = el('button', { style: { aspectRatio: '.8', border: '2.5px solid var(--ink)', borderRadius: '8px', background: 'var(--red)', color: 'transparent', fontSize: 'clamp(16px,5vw,24px)', fontWeight: 700, fontFamily: 'var(--serif)', boxShadow: '2px 3px 0 rgba(0,0,0,.5)' }, text: c.w });
-      const flip = on => { card.style.background = on ? 'var(--paper)' : 'var(--red)'; card.style.color = on ? 'var(--ink)' : 'transparent'; };
+      const card = el('button', { style: { aspectRatio: '.95', border: '2.5px solid var(--ink)', borderRadius: '8px', background: 'var(--red)', color: 'transparent', fontSize: 'clamp(16px,5vw,22px)', fontWeight: 700, fontFamily: 'var(--serif)', boxShadow: '2px 3px 0 rgba(0,0,0,.5)' }, text: c.w });
+      const flip = (cd, on) => { cd.style.background = on ? 'var(--paper)' : 'var(--red)'; cd.style.color = on ? 'var(--ink)' : 'transparent'; };
+      card._w = c.w;
       card.onclick = () => {
         if (lock || card.dataset.done || open.includes(card)) return;
-        flip(true); SFX.tick(); open.push(card); card._w = c.w;
+        flip(card, true); SFX.tick(); open.push(card);
         if (open.length === 2) {
+          tries++;
           const [a, b] = open;
-          if (a._w === b._w) { a.dataset.done = b.dataset.done = 1; a.style.borderColor = b.style.borderColor = '#3c8a3c'; SFX.pick(); open = []; matched++; if (matched === words.length) setTimeout(res, 700); }
-          else { lock = true; setTimeout(() => { flip(false); a.style.background = 'var(--red)'; a.style.color = 'transparent'; b.style.background = 'var(--red)'; b.style.color = 'transparent'; open = []; lock = false; }, 900); }
+          if (a._w === b._w) { a.dataset.done = b.dataset.done = 1; a.style.borderColor = b.style.borderColor = '#3c8a3c'; SFX.pick(); open = []; matched++; cnt.textContent = `配對：${matched} / ${words.length}`; if (matched === words.length) setTimeout(res, 700); }
+          else { lock = true; setTimeout(() => { flip(a, false); flip(b, false); open = []; lock = false; }, 900); }
         }
       };
       grid.append(card);
     });
-    body.append(el('div', { class: 'note', text: '翻開兩張一樣的牌，就配成一對。' }), grid);
+    body.append(el('div', { class: 'note', text: '翻開兩張一樣的牌，就配成一對。' }), cnt, grid);
   }),
 
-  /* B04 白馬的鬃毛：迷宮 */
-  maze: (body) => new Promise(res => {
-    const C = 7, R = 9;
-    // 固定亂數，每次迷宮都一樣
-    let seed = 20261225; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  /* ---------- B04 白馬的鬃毛：迷宮找亡靈 ---------- */
+  ghostMaze: (body, game) => new Promise(res => {
+    const C = 8, R = 10;
+    const rnd = seeded(20261225);
     const walls = []; for (let i = 0; i < C * R; i++) walls.push({ n: 1, e: 1, s: 1, w: 1 });
     const seen = new Set([0]); const stack = [0];
+    const link = (c, d) => { const o = { n: 's', s: 'n', e: 'w', w: 'e' }[d]; const t = { n: c - C, s: c + C, e: c + 1, w: c - 1 }[d]; walls[c][d] = 0; walls[t][o] = 0; };
     while (stack.length) {
       const c = stack[stack.length - 1], x = c % C, y = Math.floor(c / C);
       const nb = [];
-      if (y > 0 && !seen.has(c - C)) nb.push(['n', c - C, 's']);
-      if (x < C - 1 && !seen.has(c + 1)) nb.push(['e', c + 1, 'w']);
-      if (y < R - 1 && !seen.has(c + C)) nb.push(['s', c + C, 'n']);
-      if (x > 0 && !seen.has(c - 1)) nb.push(['w', c - 1, 'e']);
+      if (y > 0 && !seen.has(c - C)) nb.push(['n', c - C]);
+      if (x < C - 1 && !seen.has(c + 1)) nb.push(['e', c + 1]);
+      if (y < R - 1 && !seen.has(c + C)) nb.push(['s', c + C]);
+      if (x > 0 && !seen.has(c - 1)) nb.push(['w', c - 1]);
       if (!nb.length) { stack.pop(); continue; }
-      const [d, n, o] = nb[Math.floor(rnd() * nb.length)];
-      walls[c][d] = 0; walls[n][o] = 0; seen.add(n); stack.push(n);
+      const [d, n] = nb[Math.floor(rnd() * nb.length)];
+      link(c, d); seen.add(n); stack.push(n);
     }
-    const start = (R - 1) * C, goal = C - 1;
-    const board = el('div', { style: { position: 'relative', display: 'grid', gridTemplateColumns: `repeat(${C},1fr)`, width: 'min(88vw, 400px)', aspectRatio: `${C}/${R}`, background: '#a7c07a', border: '4px solid #5a3f1c', borderRadius: '6px', touchAction: 'none' } });
-    const cells = walls.map((w, i) => {
-      const b = '3px solid #5a3f1c';
-      const d = el('div', { style: { borderTop: w.n ? b : '3px solid transparent', borderRight: w.e ? b : '3px solid transparent', borderBottom: w.s ? b : '3px solid transparent', borderLeft: w.w ? b : '3px solid transparent', background: i === goal ? 'rgba(155,42,30,.25)' : 'rgba(120,90,40,.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '22px', fontWeight: 700, color: '#9b2a1e' } });
-      if (i === goal) d.textContent = '廟';
-      board.append(d); return d;
+    // 打通幾面牆，讓迷宮有好幾條路
+    for (let i = 0; i < 14; i++) { const c = Math.floor(rnd() * C * R); const x = c % C; if (x < C - 1) link(c, 'e'); else if (c >= C) link(c, 'n'); }
+    const start = (R - 1) * C, exit = C - 1;
+    // 亡靈：5 位要找的＋6 位很像的
+    const T = [
+      { hair: 1, skin: 0, eye: 0, mouth: 0, mark: 0 },
+      { hair: 3, skin: 1, eye: 1, mouth: 1, mark: 0 },
+      { hair: 2, skin: 2, eye: 0, mouth: 2, mark: 1 },
+      { hair: 0, skin: 1, eye: 2, mouth: 0, mark: 2 },
+      { hair: 4, skin: 0, eye: 1, mouth: 1, mark: 1 }
+    ];
+    const D = [
+      Object.assign({}, T[0], { mark: 2 }),
+      Object.assign({}, T[1], { skin: 2 }),
+      Object.assign({}, T[2], { hair: 1 }),
+      Object.assign({}, T[3], { eye: 1 }),
+      Object.assign({}, T[4], { mouth: 2 }),
+      Object.assign({}, T[0], { hair: 4 })
+    ];
+    const ghosts = T.map((f, i) => ({ f, target: true, id: 't' + i })).concat(D.map((f, i) => ({ f, target: false, id: 'd' + i })));
+    const free = [...Array(C * R).keys()].filter(c => c !== start && c !== exit && c !== start + 1 && c !== start - C);
+    ghosts.forEach(g => { const k = Math.floor(rnd() * free.length); g.cell = free.splice(k, 1)[0]; });
+
+    const board = el('div', { style: { position: 'relative', display: 'grid', gridTemplateColumns: `repeat(${C},1fr)`, width: 'min(92vw, 440px)', aspectRatio: `${C}/${R}`, background: '#1d2a3a', border: '4px solid #0d1520', borderRadius: '6px', touchAction: 'none' } });
+    walls.forEach((w, i) => {
+      const b = '3px solid #c8d8ea';
+      const d = el('div', { style: { borderTop: w.n ? b : '3px solid transparent', borderRight: w.e ? b : '3px solid transparent', borderBottom: w.s ? b : '3px solid transparent', borderLeft: w.w ? b : '3px solid transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', fontWeight: 700, color: '#ffd27a', fontFamily: 'var(--sans)', position: 'relative' } });
+      if (i === exit) { d.textContent = '出口'; d.style.background = 'rgba(255,210,122,.18)'; d.style.borderTop = '3px solid transparent'; }
+      board.append(d);
     });
-    const horse = el('img', { src: A.ch('CH06'), style: { position: 'absolute', width: `${100 / C}%`, transition: 'left .12s, top .12s', pointerEvents: 'none', filter: 'drop-shadow(0 0 6px #fff7c0)' } });
+    const gEls = {};
+    ghosts.forEach(g => {
+      const e = el('div', { html: ghostFace(g.f, 64), style: { position: 'absolute', width: `${100 / C}%`, height: `${100 / R}%`, left: (g.cell % C) * 100 / C + '%', top: Math.floor(g.cell / C) * 100 / R + '%', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' } });
+      e.firstChild.style.width = '92%'; e.firstChild.style.height = '92%';
+      gEls[g.id] = e; board.append(e);
+    });
+    const horse = el('img', { src: A.ch('CH06'), style: { position: 'absolute', width: `${100 / C}%`, transition: 'left .12s, top .12s', pointerEvents: 'none', filter: 'drop-shadow(0 0 6px #fff7c0)', zIndex: 2 } });
     board.append(horse);
-    let cur = start, done = false;
-    const draw = () => { horse.style.left = (cur % C) * 100 / C + '%'; horse.style.top = (Math.floor(cur / C) + .15) * 100 / R + '%'; };
+    const bar = el('div', { style: { display: 'flex', gap: '6px', minHeight: '52px', alignItems: 'center' } });
+    const cnt = el('div', { class: 'counter' });
+    let cur = start, got = [], done = false;
+    const upd = () => { cnt.textContent = `已經找到的亡靈：${got.length} / 5`; bar.innerHTML = ''; got.forEach(g => bar.append(el('div', { html: ghostFace(g.f, 48) }))); };
+    const draw = () => { horse.style.left = (cur % C) * 100 / C + '%'; horse.style.top = (Math.floor(cur / C) + .1) * 100 / R + '%'; };
+    const enter = () => {
+      const g = ghosts.find(g => g.cell === cur && !got.includes(g) && !g.gone);
+      if (g) {
+        if (g.target) { got.push(g); g.gone = true; gEls[g.id].remove(); SFX.pick(); toast('找到了！這位亡靈跟著白馬走了。', 1600); upd(); }
+        else if (!g.warned) { g.warned = true; SFX.bad(); toast('咦……這位好像和畫像不太一樣。', 1800); }
+      }
+      if (cur === exit) {
+        if (got.length === 5) { done = true; SFX.ok(); setTimeout(res, 900); }
+        else toast(`神明要找的亡靈還有 ${5 - got.length} 位沒帶到。`, 2000);
+      }
+    };
     const tryMove = to => {
       if (done || to === cur) return;
       const dx = to % C - cur % C, dy = Math.floor(to / C) - Math.floor(cur / C);
       const d = dx === 1 && !dy ? 'e' : dx === -1 && !dy ? 'w' : dy === 1 && !dx ? 's' : dy === -1 && !dx ? 'n' : null;
       if (!d || walls[cur][d]) return;
-      cur = to; draw(); SFX.tick();
-      if (cur === goal) { done = true; SFX.ok(); setTimeout(res, 800); }
+      cur = to; draw(); SFX.tick(); enter();
     };
     const cellAt = e => { const r = board.getBoundingClientRect(); const x = Math.floor((e.clientX - r.left) / r.width * C), y = Math.floor((e.clientY - r.top) / r.height * R); return x >= 0 && x < C && y >= 0 && y < R ? y * C + x : -1; };
     let drag = false;
     board.addEventListener('pointerdown', e => { drag = true; board.setPointerCapture(e.pointerId); const c = cellAt(e); if (c >= 0) tryMove(c); });
     board.addEventListener('pointermove', e => { if (!drag) return; const c = cellAt(e); if (c >= 0) tryMove(c); });
     board.addEventListener('pointerup', () => drag = false);
-    draw();
-    const arrows = el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3,56px)', gap: '6px' } });
+    draw(); upd();
+    const portrait = () => game.modal('神明給的畫像', el('div', {},
+      el('p', { class: 'mono', text: '要帶回來的就是這 5 位。看清楚他們的頭髮、膚色、眼睛、嘴巴和臉上的記號。' }),
+      el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center' } }, T.map(f => el('div', { style: { background: '#fbf3df', border: '2px solid var(--ink2)', borderRadius: '8px', padding: '4px' }, html: ghostFace(f, 100) })))));
+    const arrows = el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3,54px)', gap: '6px' } });
     [['', 0], ['▲', -C], ['', 0], ['◀', -1], ['', 0], ['▶', 1], ['', 0], ['▼', C], ['', 0]].forEach(([t, d]) => arrows.append(t ? el('button', { class: 'btn small', text: t, onclick: () => tryMove(cur + d) }) : el('span')));
-    body.append(el('div', { class: 'note', text: '用手指拖著白馬，沿著田埂走到「廟」。也可以按下面的方向鍵。' }), board, arrows);
+    body.append(el('button', { class: 'btn small gold', text: '看神明給的畫像', onclick: portrait }),
+      el('div', { class: 'note', text: '拖著白馬在迷宮裡走，走到亡靈身上就會帶走他。5 位都找到後，從「出口」離開。' }),
+      cnt, bar, board, arrows);
+    setTimeout(portrait, 300);
   }),
 
-  /* B05 放馬火的燈：記憶順序 */
-  simon: (body) => new Promise(res => {
+  /* ---------- B05 放馬火的燈：字謎點燈 ---------- */
+  lampRiddle: (body) => new Promise(res => {
+    const G = STORY.sideGames.lamps;
     const scene = sceneBox('BG14');
-    const lamps = [];
-    const pos = [[15, 70], [32, 62], [50, 70], [68, 62], [85, 70], [50, 50]];
-    pos.forEach(([x, y], i) => {
-      const l = el('button', { style: { position: 'absolute', left: x + '%', top: y + '%', width: '15%', aspectRatio: '1', transform: 'translate(-50%,-50%)', borderRadius: '50%', border: '3px solid #f6d58a', background: 'radial-gradient(circle,#6b4a1e,#2a1a08)', boxShadow: '0 0 6px rgba(0,0,0,.6)', transition: 'all .15s' } });
-      l.dataset.i = i; lamps.push(l); scene.append(l);
+    const pos = [[12, 58], [30, 52], [50, 48], [70, 52], [88, 58], [21, 75], [50, 72], [79, 75]];
+    const lamps = G.chars.map((ch, i) => {
+      const l = el('button', { text: ch, style: { position: 'absolute', left: pos[i][0] + '%', top: pos[i][1] + '%', width: '15%', aspectRatio: '1', transform: 'translate(-50%,-50%)', borderRadius: '50%', border: '3px solid #f6d58a', fontSize: 'clamp(18px,6vw,30px)', fontWeight: 900, fontFamily: 'var(--serif)', padding: 0, transition: 'all .2s' } });
+      l.dataset.ch = ch; scene.append(l); return l;
     });
-    const msg = el('div', { class: 'counter', text: '準備……' });
-    const startBtn = el('button', { class: 'btn red small', text: '開始' });
-    body.append(msg, scene, startBtn);
-    const light = (i, on) => { const l = lamps[i]; l.style.background = on ? 'radial-gradient(circle,#fff6c8,#ffb43c 55%,#d2601a)' : 'radial-gradient(circle,#6b4a1e,#2a1a08)'; l.style.boxShadow = on ? '0 0 28px 10px #ffb43c' : '0 0 6px rgba(0,0,0,.6)'; };
-    let round = 0, seq = [], input = [], accepting = false;
-    let seed = 1225; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-    const play = async () => {
-      accepting = false; input = [];
-      msg.textContent = `第 ${round + 1} 輪：仔細看燈亮的順序`;
-      await wait(700);
-      for (const i of seq) { light(i, true); SFX.tone(400 + i * 90, .3, 'triangle', .12); await wait(550); light(i, false); await wait(220); }
-      msg.textContent = `第 ${round + 1} 輪：照順序點燈（${seq.length} 盞）`; accepting = true;
-    };
-    const next = () => { while (seq.length < 3 + round) seq.push(Math.floor(rnd() * 6)); play(); };
+    const light = (l, on) => { l.style.background = on ? 'radial-gradient(circle,#fff6c8,#ffb43c 55%,#d2601a)' : 'radial-gradient(circle,#6b4a1e,#2a1a08)'; l.style.color = on ? '#5a1a05' : '#f6d58a'; l.style.boxShadow = on ? '0 0 28px 10px #ffb43c' : '0 0 6px rgba(0,0,0,.6)'; };
+    lamps.forEach(l => light(l, false));
+    const qBox = el('div', { class: 'qText', style: { color: '#ffe7b0', textAlign: 'center', padding: '0 8px' } });
+    const shown = el('div', { class: 'sentence', style: { color: '#ffd27a', minHeight: '1.6em', letterSpacing: '6px' } });
+    let qi = 0, input = [], lock = false;
+    const reset = () => { input = []; lamps.forEach(l => light(l, false)); shown.textContent = ''; };
+    const showQ = () => { reset(); qBox.textContent = G.questions[qi].q; };
     lamps.forEach(l => l.onclick = () => {
-      if (!accepting) return;
-      const i = +l.dataset.i; light(i, true); setTimeout(() => light(i, false), 250); SFX.tone(400 + i * 90, .25, 'triangle', .12);
-      input.push(i);
-      if (seq[input.length - 1] !== i) { accepting = false; SFX.bad(); msg.textContent = '順序不對，再看一次！'; setTimeout(play, 1200); return; }
-      if (input.length === seq.length) { accepting = false; round++; SFX.ok(); if (round >= 3) { msg.textContent = '三輪都成功了！'; setTimeout(res, 900); } else { msg.textContent = '成功！下一輪多一盞燈'; setTimeout(next, 1200); } }
+      if (lock || input.includes(l)) return;
+      const ans = G.questions[qi].a;
+      input.push(l); light(l, true); SFX.tone(420 + input.length * 60, .25, 'triangle', .12);
+      shown.textContent = input.map(x => x.dataset.ch).join('');
+      const sofar = shown.textContent;
+      if (!ans.startsWith(sofar)) {
+        lock = true; SFX.bad(); toast('燈熄了……順序不對，再想想看。', 1600);
+        setTimeout(() => { reset(); lock = false; }, 1100); return;
+      }
+      if (sofar === ans) {
+        lock = true; SFX.ok();
+        setTimeout(() => { lock = false; qi++; if (qi >= G.questions.length) res(); else showQ(); }, 1300);
+      }
     });
-    startBtn.onclick = () => { startBtn.remove(); next(); };
+    showQ();
+    body.append(qBox, scene, shown, el('button', { class: 'btn small', text: '全部熄掉重來', onclick: () => !lock && reset() }));
   }),
 
-  /* B06 阿母的飯糰：找不同 */
+  /* ---------- B06 阿母的飯糰：找不同（好幾張） ---------- */
   diff: (body) => new Promise(res => {
-    const G = STORY.sideGames.diff;
-    const a = sceneBox(G.a), b = sceneBox(G.b);
-    [a, b].forEach(s => s.style.maxWidth = 'min(620px, 30vh)');
-    let found = 0;
-    const cnt = el('div', { class: 'counter', text: `找到的不同：0 / ${G.spots.length}` });
-    const mark = (s, p) => s.append(el('div', { style: { position: 'absolute', left: p.x + '%', top: p.y + '%', width: p.r * 2 + '%', aspectRatio: '1', transform: 'translate(-50%,-50%)', border: '4px solid #d62a1a', borderRadius: '50%', pointerEvents: 'none' } }));
-    const hit = (e, s) => {
-      const r = s.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * 100, y = (e.clientY - r.top) / r.height * 100;
-      const p = G.spots.find(p => !p.got && Math.hypot(x - p.x, (y - p.y) * r.height / r.width) < p.r + 3);
-      if (!p) { SFX.tick(); return; }
-      p.got = true; found++; SFX.pick(); mark(a, p); mark(b, p); cnt.textContent = `找到的不同：${found} / ${G.spots.length}`;
-      if (found === G.spots.length) setTimeout(() => { G.spots.forEach(p => p.got = false); res(); }, 900);
+    const rounds = STORY.sideGames.diff;
+    let ri = 0;
+    const play = () => {
+      body.innerHTML = '';
+      const G = rounds[ri];
+      const a = sceneBox(G.a), b = sceneBox(G.b);
+      [a, b].forEach(s => s.style.maxWidth = 'min(620px, 32vh)');
+      const got = new Set();
+      const cnt = el('div', { class: 'counter', text: `第 ${ri + 1} / ${rounds.length} 張　找到：0 / ${G.spots.length}` });
+      const mark = (s, p) => s.append(el('div', { style: { position: 'absolute', left: p.x + '%', top: p.y + '%', width: p.r * 2 + '%', aspectRatio: '1', transform: 'translate(-50%,-50%)', border: '4px solid #d62a1a', borderRadius: '50%', pointerEvents: 'none' } }));
+      const hit = (e, s) => {
+        const r = s.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * 100, y = (e.clientY - r.top) / r.height * 100;
+        const near = p => p && Math.hypot(x - p.x, (y - p.y) * r.height / r.width) < p.r + 3;
+        const k = G.spots.findIndex((p, i) => !got.has(i) && (near(p) || near(p.alt)));
+        if (k < 0) { SFX.tick(); return; }
+        got.add(k); SFX.pick(); [G.spots[k], G.spots[k].alt].forEach(p => { if (p) { mark(a, p); mark(b, p); } });
+        cnt.textContent = `第 ${ri + 1} / ${rounds.length} 張　找到：${got.size} / ${G.spots.length}`;
+        if (got.size === G.spots.length) setTimeout(() => { ri++; if (ri >= rounds.length) res(); else { SFX.bell(); play(); } }, 1000);
+      };
+      a.addEventListener('click', e => hit(e, a)); b.addEventListener('click', e => hit(e, b));
+      body.append(cnt, el('div', { class: 'note', text: `一共 ${rounds.length} 張，這張找完 5 個，就會自動換下一張。上面是從前，下面是現在。` }), a, b);
     };
-    a.addEventListener('click', e => hit(e, a)); b.addEventListener('click', e => hit(e, b));
-    body.append(cnt, el('div', { class: 'note', text: '上面是從前的飯桌，下面是現在。點出不一樣的地方。' }), a, b);
+    play();
   }),
 
-  /* B07 石敢當的臉：旋轉拼圖 */
+  /* ---------- B07 石敢當的臉：旋轉拼圖（整面石壁） ---------- */
   rotate: (body) => new Promise(res => {
-    const rot = [1, 3, 2, 2, 1, 3, 3, 2, 1];
-    const grid = el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '3px', width: 'min(84vw, 360px)', aspectRatio: '1', background: '#3d2a18', padding: '3px', borderRadius: '6px' } });
+    const G = STORY.sideGames.rotate;
+    const rnd = seeded(888);
+    const grid = el('div', { style: { display: 'grid', gridTemplateColumns: `repeat(${G.cols},1fr)`, gap: '2px', width: `min(${G.cols * 40}vw, ${G.cols * 150}px)`, background: '#3d2a18', padding: '2px', borderRadius: '6px' } });
+    const rot = [];
     const check = () => { if (rot.every(r => r % 4 === 0)) { SFX.ok(); grid.classList.add('okFlash'); setTimeout(res, 1000); } };
-    rot.forEach((r, k) => {
-      const t = el('button', { style: { padding: 0, border: 0, backgroundImage: 'url(assets/ob/OB13-sq.jpg)', backgroundSize: '300% 300%', backgroundPosition: `${(k % 3) * 50}% ${Math.floor(k / 3) * 50}%`, transform: `rotate(${r * 90}deg)`, transition: 'transform .25s' } });
-      t.onclick = () => { if (rot.every(r => r % 4 === 0)) return; rot[k]++; t.style.transform = `rotate(${rot[k] * 90}deg)`; SFX.tick(); check(); };
+    for (let k = 0; k < G.cols * G.rows; k++) {
+      rot.push(1 + Math.floor(rnd() * 3));
+      const c = k % G.cols, r = Math.floor(k / G.cols);
+      const t = el('button', { style: { padding: 0, border: 0, aspectRatio: '1', backgroundImage: `url(${G.img})`, backgroundSize: `${G.cols * 100}% ${G.rows * 100}%`, backgroundPosition: `${G.cols > 1 ? c * 100 / (G.cols - 1) : 0}% ${r * 100 / (G.rows - 1)}%`, transform: `rotate(${rot[k] * 90}deg)`, transition: 'transform .25s' } });
+      t.onclick = () => { if (rot.every(x => x % 4 === 0)) return; rot[k]++; t.style.transform = `rotate(${rot[k] * 90}deg)`; SFX.tick(); check(); };
       grid.append(t);
-    });
-    body.append(el('div', { class: 'note', text: '點一下，那一塊就轉 90 度。把 9 塊都轉正。' }), grid);
+    }
+    body.append(grid);
   }),
 
-  /* B08 黑狗烏仔：黑暗中找物 */
-  dark: (body) => new Promise(res => {
-    const G = STORY.sideGames.dark;
-    const scene = sceneBox(G.bg);
-    const dog = el('img', { src: A.ch('CH09'), style: { position: 'absolute', left: G.dog.x + '%', top: G.dog.y + '%', width: '16%', transform: 'translate(-50%,-50%)' } });
-    const cv = el('canvas', { style: { position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none' } });
-    const eyes = el('div', { style: { position: 'absolute', left: G.dog.x + '%', top: (G.dog.y - 5) + '%', transform: 'translate(-50%,-50%)', display: 'flex', gap: '6px', pointerEvents: 'none', animation: 'blink 2.6s infinite' } },
-      el('span', { style: { width: '5px', height: '5px', borderRadius: '50%', background: '#ffe36b', boxShadow: '0 0 6px #ffe36b' } }), el('span', { style: { width: '5px', height: '5px', borderRadius: '50%', background: '#ffe36b', boxShadow: '0 0 6px #ffe36b' } }));
-    scene.append(dog, cv, eyes);
-    body.append(el('div', { class: 'note', text: '畫面好黑……用手指在畫面上移動，當作手電筒照一照。找到烏仔就點牠。' }), scene);
-    const draw = (px, py) => {
-      const r = scene.getBoundingClientRect(); cv.width = r.width; cv.height = r.height;
-      const g = cv.getContext('2d'); g.fillStyle = 'rgba(0,0,0,.97)'; g.fillRect(0, 0, cv.width, cv.height);
-      if (px != null) { g.globalCompositeOperation = 'destination-out'; const gr = g.createRadialGradient(px, py, 10, px, py, 70); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(px, py, 70, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; }
-    };
-    setTimeout(() => draw(), 50);
-    const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top, r]; };
-    cv.addEventListener('pointermove', e => { const [x, y] = pos(e); draw(x, y); });
-    cv.addEventListener('pointerdown', e => {
-      const [x, y, r] = pos(e); draw(x, y);
-      const dx = x / r.width * 100 - G.dog.x, dy = (y / r.height * 100 - G.dog.y) * r.height / r.width;
-      if (Math.hypot(dx, dy) < 9) { SFX.ok(); cv.remove(); eyes.remove(); setTimeout(res, 900); }
+  /* ---------- B08 黑狗烏仔：黑暗中跟著腳印走 ---------- */
+  tracks: (body) => new Promise(res => {
+    const rnd = seeded(4086);
+    const scene = sceneBox('BG03');
+    scene.style.maxWidth = 'min(620px, 60vh)';
+    const prints = el('canvas', { style: { position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' } });
+    const dark = el('canvas', { style: { position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none' } });
+    scene.append(prints);
+    // 5 串腳印：起點在下方，終點是上方 5 叢草
+    const N = 5;
+    const sx = [12, 31, 50, 69, 88], ex = [10, 30, 50, 70, 90];
+    const perm = [3, 0, 4, 1, 2];        // 第 i 個起點走到第 perm[i] 叢草
+    const dogStart = 1;                   // 烏仔的狗屋在第 2 個起點
+    const bushes = ex.map((x, i) => {
+      const b = el('button', { style: { position: 'absolute', left: x + '%', top: '9%', width: '15%', aspectRatio: '1.3', transform: 'translate(-50%,-50%)', borderRadius: '50% 50% 40% 40%', background: 'radial-gradient(circle at 50% 70%, #2f4a22, #18290f)', border: '2px solid #4c6b33', zIndex: 3, padding: 0 } });
+      b.onclick = () => pick(i); scene.append(b); return b;
     });
+    const house = el('div', { text: '烏仔的狗屋', style: { position: 'absolute', left: sx[dogStart] + '%', top: '95%', transform: 'translate(-50%,-50%)', background: '#6d4525', color: '#f6e3bd', fontSize: '12px', padding: '2px 6px', borderRadius: '4px', zIndex: 3, fontFamily: 'var(--sans)', whiteSpace: 'nowrap' } });
+    scene.append(dark, house);
+    const paths = [];
+    for (let i = 0; i < N; i++) {
+      const c1 = 15 + rnd() * 70, c2 = 15 + rnd() * 70;
+      paths.push([[sx[i], 92], [c1, 70], [c2, 35], [ex[perm[i]], 16]]);
+    }
+    const bez = (p, t) => { const u = 1 - t; return [0, 1].map(k => u * u * u * p[0][k] + 3 * u * u * t * p[1][k] + 3 * u * t * t * p[2][k] + t * t * t * p[3][k]); };
+    let light = null;
+    const drawAll = () => {
+      const r = scene.getBoundingClientRect(); if (!r.width) return;
+      [prints, dark].forEach(c => { c.width = r.width; c.height = r.height; });
+      const g = prints.getContext('2d');
+      const W = r.width, H = r.height;
+      paths.forEach(p => {
+        let prev = bez(p, 0), side = 1;
+        for (let t = .02; t <= 1; t += .0035) {
+          const q = bez(p, t);
+          const dx = (q[0] - prev[0]) * W / 100, dy = (q[1] - prev[1]) * H / 100;
+          if (Math.hypot(dx, dy) < W * .045) continue;
+          const ang = Math.atan2(dy, dx);
+          const ox = -Math.sin(ang) * side * W * .012, oy = Math.cos(ang) * side * W * .012; side = -side;
+          paw(g, q[0] * W / 100 + ox, q[1] * H / 100 + oy, ang, W * .011);
+          prev = q;
+        }
+      });
+      const d = dark.getContext('2d');
+      d.fillStyle = 'rgba(2,3,8,.975)'; d.fillRect(0, 0, W, H);
+      if (light) {
+        d.globalCompositeOperation = 'destination-out';
+        const gr = d.createRadialGradient(light[0], light[1], 8, light[0], light[1], W * .13);
+        gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(.7, 'rgba(0,0,0,.9)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        d.fillStyle = gr; d.beginPath(); d.arc(light[0], light[1], W * .13, 0, 7); d.fill();
+        d.globalCompositeOperation = 'source-over';
+      }
+    };
+    function paw(g, x, y, ang, s) {
+      g.save(); g.translate(x, y); g.rotate(ang + Math.PI / 2); g.fillStyle = 'rgba(232,212,168,.92)'; g.strokeStyle = 'rgba(40,25,10,.8)'; g.lineWidth = 1;
+      g.beginPath(); g.ellipse(0, s * .3, s * .75, s * .6, 0, 0, 7); g.fill();
+      [[-.75, -.55], [-.27, -1], [.27, -1], [.75, -.55]].forEach(([a, b]) => { g.beginPath(); g.ellipse(a * s, b * s, s * .27, s * .33, 0, 0, 7); g.fill(); });
+      g.restore();
+    }
+    const at = e => { const r = dark.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    dark.addEventListener('pointerdown', e => { dark.setPointerCapture(e.pointerId); light = at(e); drawAll(); });
+    dark.addEventListener('pointermove', e => { light = at(e); drawAll(); });
+    let solved = false;
+    const pick = i => {
+      if (solved) return;
+      if (i === perm[dogStart]) {
+        solved = true; SFX.ok();
+        const dog = el('img', { src: A.ch('CH09'), style: { position: 'absolute', left: ex[i] + '%', top: '13%', width: '18%', transform: 'translate(-50%,-50%)', zIndex: 4 } });
+        scene.append(dog); dark.style.transition = 'opacity 1s'; dark.style.opacity = .25;
+        setTimeout(res, 1600);
+      } else {
+        SFX.bad();
+        const who = ['一隻野貓', '一隻刺蝟', '隔壁的老黃狗', '一隻青蛙', '空空的，什麼都沒有'][i];
+        toast(`草叢裡是${who}……不是烏仔。`, 2000);
+      }
+    };
+    body.append(el('div', { class: 'note', text: '用手指在畫面上移動，就像拿著手電筒。從「烏仔的狗屋」開始，跟著牠的腳印走，再點牠躲的那一叢草。' }), scene);
+    setTimeout(drawAll, 60);
+    window.addEventListener('resize', drawAll);
   })
 };
+
+/* ---------- 亡靈的臉（程式畫） ---------- */
+function ghostFace(f, size) {
+  const skin = ['#f6e2cc', '#d8a06c', '#8a5634'][f.skin];
+  const hairC = '#2a1c12';
+  let hair = '', top = '';
+  if (f.hair === 1) hair = `<path d="M24 46 Q24 18 50 18 Q76 18 76 46 L70 40 Q50 30 30 40 Z" fill="${hairC}"/>`;                     // 西瓜皮
+  if (f.hair === 2) hair = `<circle cx="50" cy="14" r="9" fill="${hairC}"/><path d="M26 42 Q28 20 50 20 Q72 20 74 42 Q60 30 26 42Z" fill="${hairC}"/>`; // 綁髻
+  if (f.hair === 3) top = `<path d="M8 34 L50 6 L92 34 Q50 40 8 34Z" fill="#c9a24e" stroke="#6b4c18" stroke-width="2"/>`;        // 斗笠
+  if (f.hair === 4) hair = `<path d="M26 42 Q28 20 50 20 Q72 20 74 42 Q60 30 26 42Z" fill="${hairC}"/><path d="M24 44 Q16 62 22 76" stroke="${hairC}" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M76 44 Q84 62 78 76" stroke="${hairC}" stroke-width="6" fill="none" stroke-linecap="round"/>`; // 兩條辮子
+  const eyes = [
+    `<circle cx="40" cy="50" r="3.5" fill="#1a1a1a"/><circle cx="60" cy="50" r="3.5" fill="#1a1a1a"/>`,
+    `<path d="M35 51 Q40 46 45 51 M55 51 Q60 46 65 51" stroke="#1a1a1a" stroke-width="2.6" fill="none" stroke-linecap="round"/>`,
+    `<circle cx="40" cy="50" r="6.5" fill="#fff" stroke="#1a1a1a" stroke-width="2"/><circle cx="40" cy="51" r="3" fill="#1a1a1a"/><circle cx="60" cy="50" r="6.5" fill="#fff" stroke="#1a1a1a" stroke-width="2"/><circle cx="60" cy="51" r="3" fill="#1a1a1a"/>`
+  ][f.eye];
+  const mouth = [
+    `<path d="M42 64 Q50 71 58 64" stroke="#5a1a10" stroke-width="2.6" fill="none" stroke-linecap="round"/>`,
+    `<path d="M43 66 L57 66" stroke="#5a1a10" stroke-width="2.6" stroke-linecap="round"/>`,
+    `<ellipse cx="50" cy="66" rx="4.5" ry="5.5" fill="#5a1a10"/>`
+  ][f.mouth];
+  const mark = [
+    '',
+    `<circle cx="32" cy="60" r="5" fill="#e0606a" opacity=".7"/><circle cx="68" cy="60" r="5" fill="#e0606a" opacity=".7"/>`,
+    `<circle cx="64" cy="60" r="2.6" fill="#1a1a1a"/>`
+  ][f.mark];
+  return `<svg viewBox="0 0 100 100" width="${size}" height="${size}">
+    <path d="M28 60 Q22 96 34 92 Q42 98 50 92 Q58 98 66 92 Q78 96 72 60Z" fill="rgba(200,225,255,.85)" stroke="#8fb3d9" stroke-width="2"/>
+    <circle cx="50" cy="48" r="25" fill="${skin}" stroke="#3a2a1a" stroke-width="2.2"/>
+    ${hair}${top}${eyes}${mouth}${mark}</svg>`;
+}
