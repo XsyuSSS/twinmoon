@@ -208,27 +208,11 @@ const PUZZLES = {
     });
     upd();
     body.append(cnt, scene, el('button', { class: 'btn small', text: '打開注音表', onclick: () => game.openClues('tables') }));
-    // 拼字盤
-    const out = el('div', { class: 'zyOut' });
-    const sent = el('div', { class: 'sentence', style: { color: '#ffe7b0' } });
-    const blank = el('span', { text: '＿＿', style: { color: '#fff', minWidth: '2.2em' } });
-    sent.append(P.sentence.replace('＿＿', ''), blank);
-    let seq = [];
-    const render = () => out.textContent = seq.join('') || ' ';
-    const pad = el('div', { class: 'zyPad' });
-    ZHUYIN.forEach(z => pad.append(el('button', { text: z, onclick: () => { seq.push(z); SFX.tick(); render(); } })));
-    ['ˊ', 'ˇ', 'ˋ', '˙'].forEach(z => pad.append(el('button', { class: 'tone', text: z, onclick: () => { seq.push(z); SFX.tick(); render(); } })));
-    pad.append(el('button', { class: 'wide', text: '⌫ 刪除', onclick: () => { seq.pop(); render(); } }));
-    pad.append(el('button', { class: 'wide', text: '清除', onclick: () => { seq = []; render(); } }));
-    const msg = el('div', { class: 'result' });
-    render();
-    let ok; const solved = new Promise(r => ok = r);
-    const okBtn = el('button', { class: 'btn red small', text: '確認', onclick: () => {
-      if (norm(seq.join('')) === norm(P.answer)) { SFX.ok(); blank.textContent = P.result; blank.style.color = '#ffd27a'; msg.className = 'result good'; msg.textContent = '答對了！'; okBtn.disabled = true; setTimeout(ok, 1400); }
-      else { SFX.bad(); out.classList.remove('shake'); void out.offsetWidth; out.classList.add('shake'); msg.className = 'result bad'; msg.textContent = '好像不對，再想想看。'; }
-    } });
-    body.append(sent, out, pad, okBtn, msg);
-    await solved;
+    const sent = el('div', { class: 'sentence', style: { color: '#ffe7b0' }, text: P.sentence });
+    body.append(sent);
+    await textQuestion(body, P.answers, '把＿＿填進來');
+    sent.textContent = P.sentence.replace('＿＿', P.result);
+    await wait(800);
   },
 
   /* ---------- Q08 東邊的祭煞四寶 ---------- */
@@ -238,35 +222,33 @@ const PUZZLES = {
     const st = game.pz('Q08'); st.done = st.done || [];
     let allDone;
     const finished = new Promise(r => allDone = r);
-    const map = el('div', { class: 'mapBox' }, el('img', { src: 'assets/ui/oldmap.webp', alt: '祭煞四寶古地圖' }));
-    const status = el('div', { class: 'counter' });
+    const map = el('div', { class: 'mapBox' }, el('img', { src: 'assets/ui/gridmap.webp', alt: '祭煞四寶地圖' }));
+    const status = el('div', { class: 'parts' });
     const refresh = () => {
-      status.textContent = `你們找到的寶物：${mine.filter(k => st.done.includes(k)).length} / 2`;
-      map.querySelectorAll('.treasure').forEach(b => b.classList.toggle('done', st.done.includes(b.dataset.k)));
+      status.innerHTML = '';
+      mine.forEach(k => {
+        const t = P.treasures[k], ok = st.done.includes(k);
+        status.append(el('div', { class: 'part', style: { flexDirection: 'column', width: '96px', height: '112px', fontSize: '15px', opacity: ok ? 1 : .9, borderColor: ok ? '#3c8a3c' : '' }, onclick: () => ok && openT(k) },
+          el('img', { src: A.ob(t.ob), style: { width: '60px', height: '60px', objectFit: 'contain' } }), el('b', { text: t.name }), el('span', { text: ok ? '已解開' : '還沒找到', style: { fontSize: '12px' } })));
+      });
     };
-    Object.entries(P.treasures).forEach(([k, t]) => {
-      const isMine = mine.includes(k);
-      const b = el('button', { class: 'treasure' + (isMine ? '' : ' other'), style: { left: t.x + '%', top: t.y + '%' } }, el('span', { class: 'lab', text: isMine ? t.name : `${t.name}（另一組）` }));
-      b.dataset.k = k;
-      b.onclick = () => isMine ? openT(k) : toast(`「${t.name}」是另一組要找的寶物。`);
-      if (!isMine) b.querySelector('.lab').textContent = '另一組';
-      map.append(b);
-    });
-    // 座標輸入
-    const coord = el('input', { type: 'text', placeholder: '輸入紙本地圖上的座標，例如 A1', autocapitalize: 'characters', autocomplete: 'off' });
+    const coord = el('input', { type: 'text', placeholder: '輸入座標，例如 C3', autocapitalize: 'characters', autocomplete: 'off' });
     const go = () => {
       const v = norm(coord.value);
+      if (norm(v) === norm(STORY.teacherPassword)) { coord.value = ''; game.openTeacher(); return; }
       const hitK = Object.keys(P.treasures).find(k => P.treasures[k].code.some(c => norm(c) === v));
-      if (!hitK) { SFX.bad(); toast('這個座標什麼都沒有……再看看地圖。'); return; }
+      if (!hitK) { SFX.bad(); toast('這一格什麼都沒有……再看看地圖。'); return; }
       coord.value = '';
-      if (!mine.includes(hitK)) { toast(`「${P.treasures[hitK].name}」是另一組要找的寶物。`); return; }
+      if (!mine.includes(hitK)) { toast(`這裡是「${P.treasures[hitK].name}」，是另一組要找的寶物。`, 3000); return; }
       openT(hitK);
     };
     coord.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
     const scroller = el('div', { class: 'mapScroll' }, map);
-    body.append(status, el('div', { class: 'note', text: '地圖可以左右滑動。發光的圈圈是你們要找的寶物。' }), scroller, el('div', { class: 'inRow' }, coord, el('button', { class: 'btn small', text: '查詢', onclick: go })));
+    body.append(el('div', { class: 'note', text: '你們這組要找的寶物' }), status, el('div', { class: 'note', text: '地圖可以左右滑動，也可以按下面的「放大地圖」。' }), scroller,
+      el('button', { class: 'btn small', text: '放大地圖', onclick: () => game.modal('祭煞四寶地圖', el('div', { style: { overflow: 'auto' } }, el('img', { src: 'assets/ui/gridmap.webp', style: { width: '200%', maxWidth: 'none' } }))) }),
+      el('div', { class: 'inRow' }, coord, el('button', { class: 'btn small red', text: '查詢', onclick: go })));
     refresh();
-    setTimeout(() => { scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) / 2; }, 300);
+    setTimeout(() => { scroller.scrollLeft = 0; }, 300);
 
     function openT(k) {
       const t = P.treasures[k];

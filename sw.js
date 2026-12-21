@@ -1,5 +1,5 @@
 /* 離線用：第一次打開網頁時，把所有檔案存進設備。檔案有改，版本號就會變。 */
-const VERSION = 'twinmoon-7cf74298';
+const VERSION = 'twinmoon-53c57876';
 const FILES = [
 "./",
 "assets/bg/BG01.jpg",
@@ -12,6 +12,9 @@ const FILES = [
 "assets/bg/BG07.jpg",
 "assets/bg/BG09.jpg",
 "assets/bg/BG10.jpg",
+"assets/bg/BG12.jpg",
+"assets/bg/BG13.jpg",
+"assets/bg/BG13b.jpg",
 "assets/bg/BG14.jpg",
 "assets/bg/BG15.jpg",
 "assets/bg/PH06.jpg",
@@ -36,6 +39,7 @@ const FILES = [
 "assets/ch/CH05-嚴肅.webp",
 "assets/ch/CH06.webp",
 "assets/ch/CH07.webp",
+"assets/ch/CH09.webp",
 "assets/ob/OB-paw.webp",
 "assets/ob/OB01-paper.jpg",
 "assets/ob/OB01.jpg",
@@ -48,7 +52,11 @@ const FILES = [
 "assets/ob/OB08.webp",
 "assets/ob/OB09.webp",
 "assets/ob/OB10.webp",
+"assets/ob/OB11.webp",
+"assets/ob/OB12-sq.jpg",
+"assets/ob/OB13-sq.jpg",
 "assets/ob/OB13.webp",
+"assets/ob/OB15.webp",
 "assets/ob/OB16.jpg",
 "assets/ob/OB17.jpg",
 "assets/ob/P-brush.jpg",
@@ -56,7 +64,7 @@ const FILES = [
 "assets/ob/P-needle.jpg",
 "assets/ob/P-thread.jpg",
 "assets/ob/Q01-2.png",
-"assets/ui/areamap.jpg",
+"assets/ui/gridmap.webp",
 "assets/ui/icon.png",
 "assets/ui/oldmap.webp",
 "assets/vid/VID01.mp4",
@@ -70,6 +78,7 @@ const FILES = [
 "js/engine.js",
 "js/jsQR.js",
 "js/puzzles.js",
+"js/sidequests.js",
 "js/story.js",
 "js/widgets.js",
 "manifest.json"

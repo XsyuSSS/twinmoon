@@ -207,7 +207,7 @@ function baguaTable(withNum) {
 }
 const ZHUYIN = 'ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦ'.split('');
 function zhuyinTable() {
-  return `<div class="zy">${ZHUYIN.map((z, i) => `<div>${z}<small>${i + 1}</small></div>`).join('')}</div>
+  return `<div class="zy">${ZHUYIN.map(z => `<div>${z}</div>`).join('')}</div>
   <p class="mono">聲調：ˉ 一聲（不寫）、ˊ 二聲、ˇ 三聲、ˋ 四聲、˙ 輕聲</p>`;
 }
 

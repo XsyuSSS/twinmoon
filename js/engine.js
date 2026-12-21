@@ -9,10 +9,11 @@ const Game = {
   runToken: 0,
 
   /* ---------- 存檔 ---------- */
-  fresh() { return { team: null, page: '共-00', step: 0, clues: [], items: [], gray: 0, swapped: false, puzzles: {}, hintsSeen: {}, bg: null, sprite: null }; },
+  fresh() { return { team: null, page: '共-00', step: 0, clues: [], items: [], gray: 0, swapped: false, puzzles: {}, hintsSeen: {}, bg: null, sprite: null, side: { done: {}, intel: {}, adj: 0, seen: 0 } }; },
   load() {
     try { this.state = Object.assign(this.fresh(), JSON.parse(localStorage.getItem(SAVE_KEY)) || {}); }
     catch (e) { this.state = this.fresh(); }
+    this.state.side = Object.assign({ done: {}, intel: {}, adj: 0, seen: 0 }, this.state.side || {});
   },
   save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.state)); } catch (e) { } },
   pz(id) { return this.state.puzzles[id] = this.state.puzzles[id] || {}; },
@@ -88,6 +89,7 @@ const Game = {
       if (!page) { toast('找不到頁面 ' + s.page); return; }
       $('#pageCode').textContent = s.page;
       if (s.step >= page.steps.length) { s.step = page.steps.length - 1; }
+      if (s.step === 0) this.checkNewSide();
       const step = page.steps[s.step];
       const jumped = await this.exec(step, token);
       if (token !== this.runToken) return;
@@ -218,6 +220,7 @@ const Game = {
       $('#stage').append(el('div', { class: 'endScreen' },
         el('h1', { text: '完' }),
         el('p', { text: '雙子月圓夜，永成傳說。' }),
+        el('p', { style: { fontSize: '24px', fontWeight: 700 }, text: `${this.state.team ? STORY.teams[this.state.team].name : ''}支線分數：${this.score()} 分` }),
         el('p', { text: '請回到教室，準備「紅線牽禮物」。' })));
     });
   },
@@ -284,6 +287,15 @@ const Game = {
       SFX.ok(); toast('掃描成功！');
       w.res();
       return true;
+    }
+    const sideId = Object.keys(STORY.side).find(k => STORY.side[k].code === code);
+    if (sideId) {
+      const st = this.sideStatus(sideId);
+      if (st === 'done') { toast('這個任務你們已經完成了。'); return true; }
+      if (st === 'locked') { SFX.bad(); toast(STORY.qrEarly, 3000); return false; }
+      if (st === 'closed') { SFX.bad(); toast(STORY.sideClosed, 3000); return false; }
+      document.querySelectorAll('.layer.scanL').forEach(l => l.close ? l.close() : l.remove());
+      SFX.ok(); this.runSide(sideId); return true;
     }
     if (STORY.qr[code]) { SFX.bad(); toast(STORY.qrEarly, 3000); return false; }
     SFX.bad(); toast('找不到這個代碼，再試一次。'); return false;
@@ -375,15 +387,11 @@ const Game = {
       const show = () => {
         sheet.innerHTML = '';
         const F = STORY.finals[qi];
-        const result = el('div', { class: 'result' });
-        const opts = el('div', { class: 'opts' });
-        F.a.forEach((a, i) => opts.append(el('button', { class: 'btn', text: a, onclick: e => {
-          if (i === F.right) {
-            SFX.ok(); e.target.classList.add('gold'); result.className = 'result good'; result.textContent = '答對了！';
-            setTimeout(() => { qi++; if (qi < STORY.finals.length) show(); else { L.remove(); this.nameSwap().then(res); } }, 900);
-          } else { SFX.bad(); result.className = 'result bad'; result.textContent = '再和另一組討論看看。'; }
-        } })));
-        sheet.append(el('h2', { text: `最終推理（${qi + 1} / ${STORY.finals.length}）` }), el('div', { class: 'qText', text: F.q }), opts, result);
+        const box = el('div', {});
+        textQuestion(box, F.answers, '在這裡寫答案', () => this.openTeacher()).then(() => {
+          qi++; if (qi < STORY.finals.length) show(); else { L.remove(); this.nameSwap().then(res); }
+        });
+        sheet.append(el('h2', { text: `最終推理（${qi + 1} / ${STORY.finals.length}）` }), el('div', { class: 'mono', text: '兩組一起討論，把答案寫進空格。' }), el('div', { class: 'qText', text: F.q }), box);
       };
       show();
       document.body.append(L);
@@ -404,9 +412,100 @@ const Game = {
       setTimeout(() => {
         a.classList.remove('flick'); b.classList.remove('flick');
         this.state.swapped = true; if (this.state.team === 'yin') this.state.gray = 0; this.save(); this.applyLook();
-        L.append(el('p', { text: '原來，阿敢公是弟弟阿當；迷路的小孩，是哥哥阿敢。' }),
+        L.append(el('p', { style: { textAlign: 'center', padding: '0 24px', fontSize: '20px' }, text: '原來，阿敢公是弟弟阿當；迷路的小孩，是哥哥阿敢。' }),
           el('button', { class: 'btn gold', text: '繼續', onclick: () => { L.remove(); res(); } }));
       }, 2600);
+    });
+  },
+
+  /* ---------- 支線任務 ---------- */
+  chapter() { const p = STORY.pages[this.state.page]; return (p && p.ch) || 0; },
+  sideStatus(id) {
+    const q = STORY.side[id];
+    if (this.state.side.done[id]) return 'done';
+    if (!this.state.team) return 'locked';
+    const c = this.chapter();
+    if (c >= 5) return 'closed';
+    return c >= q.open ? 'open' : 'locked';
+  },
+  score() {
+    const sd = this.state.side;
+    let n = sd.adj || 0;
+    Object.keys(sd.done).forEach(k => n += STORY.side[k].stars * 10);
+    n += Object.keys(sd.intel).length * STORY.sideIntelBonus;
+    return n;
+  },
+  checkNewSide() {
+    if (!this.state.team) return;
+    const open = Object.keys(STORY.side).filter(k => this.sideStatus(k) === 'open');
+    const n = Object.keys(STORY.side).filter(k => STORY.side[k].open <= this.chapter() && this.chapter() < 5).length;
+    if (n > (this.state.side.seen || 0)) {
+      const fresh = Object.keys(STORY.side).filter(k => STORY.side[k].open === this.chapter());
+      this.state.side.seen = n; this.save();
+      if (fresh.length) setTimeout(() => {
+        toast(`【支線】任務板新增 ${fresh.join('、')}`, 3200);
+        const b = $('#nav [data-nav=board]'); b.classList.add('ping'); b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash');
+      }, 600);
+    }
+    if (this.chapter() >= 5 && !this.state.side.closedNote) { this.state.side.closedNote = 1; this.save(); setTimeout(() => toast(`【支線】全部關閉。本組支線分數：${this.score()} 分`, 4000), 600); }
+  },
+  openBoard() {
+    $('#nav [data-nav=board]').classList.remove('ping');
+    const team = this.state.team;
+    const box = el('div', {});
+    if (!team) { box.append(el('p', { class: 'empty', text: '選好組別之後，任務板就會出現。' })); this.modal('任務板', box); return; }
+    const other = team === 'yang' ? 'yin' : 'yang';
+    box.append(el('div', { class: 'counter', style: { color: 'var(--red)', textAlign: 'center' }, text: `本組支線分數：${this.score()} 分` }));
+    Object.entries(STORY.side).forEach(([id, q]) => {
+      const st = this.sideStatus(id);
+      const card = el('div', { class: 'clueCard', style: { opacity: st === 'locked' ? .55 : 1 } },
+        el('b', { text: `${id} ${q.title}　${'★'.repeat(q.stars)}（${q.stars * 10} 分）` }));
+      if (st === 'locked') card.append(el('div', { class: 'mono', text: `第 ${q.open} 章開放` }));
+      else {
+        card.append(el('div', { text: q.card }));
+        if (st === 'open') card.append(el('div', { class: 'mono', text: `地點：${q.where}，掃 ${q.qr}` }));
+        if (st === 'closed') card.append(el('div', { class: 'mono', text: '已關閉' }));
+        if (st === 'done') card.append(el('div', { class: 'hintBox', text: q[team].text }), el('div', { class: 'mono', html: `本組情報碼：<b style="font-size:20px;letter-spacing:3px">${q[team].intel}</b>　把它告訴另一組，他們輸入後可以加分。` }));
+        if (this.state.side.intel[id]) card.append(el('div', { class: 'hintBox', style: { borderColor: 'var(--blue)' }, text: '另一組的版本：' + q[other].text }));
+      }
+      box.append(card);
+    });
+    // 情報碼輸入
+    const inp = el('input', { type: 'tel', maxlength: 4, placeholder: '另一組的情報碼', inputmode: 'numeric' });
+    const send = () => {
+      const v = inp.value.trim(); inp.value = '';
+      if (norm(v) === norm(STORY.teacherPassword)) { close(); this.openTeacher(); return; }
+      if (this.chapter() >= 5) { SFX.bad(); toast(STORY.sideClosed); return; }
+      const id = Object.keys(STORY.side).find(k => STORY.side[k][other].intel === v);
+      if (!id) { SFX.bad(); toast(Object.keys(STORY.side).some(k => STORY.side[k][team].intel === v) ? '這是你們自己的情報碼，要輸入另一組的。' : '沒有這個情報碼。'); return; }
+      if (this.state.side.intel[id]) { toast('這個情報碼已經輸入過了。'); return; }
+      this.state.side.intel[id] = true; this.save(); SFX.bell();
+      toast(`情報交換成功！＋${STORY.sideIntelBonus} 分`, 2600);
+      close(); this.openBoard();
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+    box.append(el('h3', { text: '情報交換' }), el('div', { class: 'mono', text: '輸入另一組完成任務後拿到的情報碼，就能讀到他們那一版的內容，本組＋10 分。' }),
+      el('div', { class: 'inRow' }, inp, el('button', { class: 'btn small red', text: '送出', onclick: send })));
+    const close = this.modal(STORY.sideBoardName[team], box);
+  },
+  runSide(id) {
+    const q = STORY.side[id];
+    const h2 = el('h2', { text: `${id} ${q.title}　${'★'.repeat(q.stars)}` }); this.tapTeacher(h2);
+    const body = el('div', { class: 'pzBody' });
+    const L = el('div', { class: 'layer puzzle', style: { zIndex: 45 } }, el('div', { class: 'pz' },
+      el('div', { class: 'pzHead' }, h2, el('p', { text: q.card }),
+        el('button', { class: 'btn small hintBtn', text: '離開', onclick: () => L.remove() })), body));
+    document.body.append(L);
+    SIDE_GAMES[q.game](body, this).then(() => {
+      if (!L.isConnected) return;
+      this.state.side.done[id] = true; this.save(); SFX.bell();
+      const team = this.state.team;
+      body.innerHTML = '';
+      body.append(el('div', { class: 'sheet', style: { margin: '10px auto' } },
+        el('h2', { text: `完成！＋${q.stars * 10} 分` }),
+        el('div', { class: 'hintBox', style: { fontSize: '19px' }, text: q[team].text }),
+        el('p', { class: 'mono', html: `本組情報碼：<b style="font-size:26px;letter-spacing:4px;color:#9b2a1e">${q[team].intel}</b><br>回到廟（4 教室）時，把情報碼告訴另一組。` }),
+        el('button', { class: 'btn gold', text: '回到遊戲', onclick: () => L.remove() })));
     });
   },
 
@@ -443,7 +542,7 @@ const Game = {
     if (k === 'scan') this.openScanner();
     if (k === 'items') this.openItems();
     if (k === 'clues') this.openClues();
-    if (k === 'board') this.modal('任務板', el('div', {}, el('p', { text: '支線任務還在準備中。' }), el('p', { class: 'mono', text: '本組分數：0' })));
+    if (k === 'board') this.openBoard();
     if (k === 'hint') this.showHints();
   },
 
@@ -487,7 +586,7 @@ const Game = {
           if (t === 'zhuyin') content.append(el('h3', { text: '注音表' }), el('div', { class: 'tableWrap', html: zhuyinTable() }));
         });
       }
-      if (k === 'map') content.append(el('img', { src: 'assets/ui/areamap.jpg', style: { width: '100%', borderRadius: '6px' } }), el('p', { class: 'mono', text: '空拍圖上方是東邊。4 號教室是廟（基地）。' }));
+      if (k === 'map') content.append(el('img', { src: 'assets/ui/oldmap.webp', style: { width: '100%', borderRadius: '6px' } }), el('p', { class: 'mono', text: '地圖上方是東邊。4 號是廟（基地）。' }));
     };
     Object.entries(pages).forEach(([k, n]) => { const b = el('button', { text: n, onclick: () => render(k) }); b.dataset.k = k; tabs.append(b); });
     render(tab);
@@ -570,7 +669,7 @@ const Game = {
     const s = this.state;
     const sel = el('select', {});
     Object.keys(STORY.pages).forEach(k => { const o = el('option', { value: k, text: `${k}｜${STORY.pages[k].title}` }); if (k === s.page) o.selected = true; sel.append(o); });
-    const info = el('div', { class: 'mono', html: `組別：${s.team ? STORY.teams[s.team].name : '未選'}　頁碼：${s.page}（第 ${s.step + 1} 步）<br>線索：${s.clues.join('、') || '無'}　道具：${s.items.map(i => STORY.items[i] ? STORY.items[i].name : i).join('、') || '無'}` });
+    const info = el('div', { class: 'mono', html: `組別：${s.team ? STORY.teams[s.team].name : '未選'}　頁碼：${s.page}（第 ${s.step + 1} 步）<br>線索：${s.clues.join('、') || '無'}　道具：${s.items.map(i => STORY.items[i] ? STORY.items[i].name : i).join('、') || '無'}<br>支線分數：<b>${this.score()}</b> 分（完成：${Object.keys(s.side.done).join('、') || '無'}）` });
     const closeAll = () => document.querySelectorAll('.layer,.diary,.swap').forEach(l => l.remove());
     const jump = (page) => {
       closeAll(); this.activePuzzle = null; this.waitScan = null; this.hintSource = null;
@@ -599,6 +698,10 @@ const Game = {
           toast('目前沒有要過關的東西。');
         } }),
         el('button', { class: 'btn small', text: '補給小鏡子', onclick: () => { this.addItem('mirror'); toast('已補給小鏡子'); } })),
+      el('h3', { text: '支線分數' }),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn small', text: '＋10 分', onclick: () => { s.side.adj += 10; this.save(); toast('目前 ' + this.score() + ' 分'); } }),
+        el('button', { class: 'btn small', text: '－10 分', onclick: () => { s.side.adj -= 10; this.save(); toast('目前 ' + this.score() + ' 分'); } })),
       el('h3', { text: '重新開始' }),
       el('div', { class: 'row' },
         el('button', { class: 'btn small', text: '回到選組（共-03）', onclick: () => { const t = this.fresh(); t.page = '共-03'; this.state = t; closeAll(); this.save(); this.applyLook(); this.run(); } }),
