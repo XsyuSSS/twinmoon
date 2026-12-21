@@ -4,46 +4,42 @@ function seeded(seed) { let s = seed; return () => (s = (s * 48271) % 2147483647
 
 const SIDE_GAMES = {
 
-  /* ---------- B01 走失的雞：找找看（可以放大、可以用小鏡子） ---------- */
+  /* ---------- B01 走失的雞：找找看（可以用小鏡子） ---------- */
   chickens: (body, game) => new Promise(res => {
     const G = STORY.sideGames.chickens;
-    let zoom = G.zoom;
-    const scene = el('div', { style: { position: 'relative', width: (zoom * 100) + '%', flex: 'none' } });
+    const scene = el('div', { style: { position: 'relative', width: '100%' } });
     const img = el('img', { src: A.bg(G.bg), style: { width: '100%', display: 'block' } });
     img.onerror = () => { img.onerror = null; img.src = A.bg(G.fallback); };
     scene.append(img);
-    const spots = G.spots.slice();
-    (G.add || []).forEach(c => {
+    const spots = G.add.map(c => {
       scene.append(el('img', { src: A.ob('OB11'), style: { position: 'absolute', left: c.x + '%', top: c.y + '%', width: c.size + '%', transform: `translate(-50%,-50%)${c.flip ? ' scaleX(-1)' : ''}`, pointerEvents: 'none' } }));
-      spots.unshift({ x: c.x, y: c.y, r: c.size * .8 });
+      return { x: c.x, y: c.y, r: c.size * .75 };
     });
-    const view = el('div', { style: { width: '100%', maxWidth: '760px', height: '58vh', overflow: 'auto', borderRadius: '6px', border: '3px solid #5a3f1c', WebkitOverflowScrolling: 'touch', background: '#000' } }, scene);
+    const view = el('div', { style: { width: '100%', maxWidth: '620px', maxHeight: '66vh', overflow: 'auto', borderRadius: '6px', border: '3px solid #5a3f1c', WebkitOverflowScrolling: 'touch' } }, scene);
     const got = new Set();
     const cnt = el('div', { class: 'counter', text: `找到的雞：0 / ${G.need}` });
-    const mark = p => scene.append(el('div', { style: { position: 'absolute', left: p.x + '%', top: p.y + '%', width: (p.r * 2.4) + '%', aspectRatio: '1', transform: 'translate(-50%,-50%)', border: '3px solid #e8261a', borderRadius: '50%', pointerEvents: 'none' } }));
+    const mark = p => scene.append(el('div', { style: { position: 'absolute', left: p.x + '%', top: p.y + '%', width: (p.r * 2.6) + '%', aspectRatio: '1', transform: 'translate(-50%,-50%)', border: '3px solid #e8261a', borderRadius: '50%', pointerEvents: 'none' } }));
     scene.addEventListener('click', e => {
       const r = scene.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * 100, y = (e.clientY - r.top) / r.height * 100;
       const k = spots.findIndex((p, i) => !got.has(i) && Math.hypot(x - p.x, (y - p.y) * r.height / r.width) < p.r);
       if (k < 0) { SFX.tick(); return; }
-      got.add(k); SFX.pick(); mark(spots[k]); cnt.textContent = `找到的雞：${Math.min(got.size, G.need)} / ${G.need}`;
+      got.add(k); SFX.pick(); mark(spots[k]); cnt.textContent = `找到的雞：${got.size} / ${G.need}`;
       if (got.size === G.need) setTimeout(res, 900);
     });
-    const zb = (t, z) => el('button', { class: 'btn small', text: t, onclick: () => { const cx = (view.scrollLeft + view.clientWidth / 2) / scene.offsetWidth, cy = (view.scrollTop + view.clientHeight / 2) / scene.offsetHeight; zoom = z; scene.style.width = (z * 100) + '%'; requestAnimationFrame(() => { view.scrollLeft = cx * scene.offsetWidth - view.clientWidth / 2; view.scrollTop = cy * scene.offsetHeight - view.clientHeight / 2; }); } });
-    body.append(cnt, el('div', { class: 'note', text: '畫面可以上下左右滑動。看到雞就點牠。' }), view, el('div', { style: { display: 'flex', gap: '8px' } }, zb('看全部', 1), zb('放大', 2.2), zb('再放大', 3.4)));
+    body.append(cnt, el('div', { class: 'note', text: '畫面可以上下滑動。看到雞就點牠。' }), view);
     if (game.hasItem('mirror')) {
       const mb = el('button', { class: 'btn small', text: '用小鏡子照一照（用一次就會消失）', onclick: () => {
         const k = spots.findIndex((p, i) => !got.has(i));
         if (k < 0) return;
         const p = spots[k];
-        const ring = el('div', { style: { position: 'absolute', left: p.x + '%', top: p.y + '%', width: (p.r * 5) + '%', aspectRatio: '1', transform: 'translate(-50%,-50%)', borderRadius: '50%', border: '4px solid #fff3b0', boxShadow: '0 0 20px #fff3b0, inset 0 0 20px #fff3b0', pointerEvents: 'none', animation: 'blink .6s 8' } });
+        const ring = el('div', { style: { position: 'absolute', left: p.x + '%', top: p.y + '%', width: (p.r * 4) + '%', aspectRatio: '1', transform: 'translate(-50%,-50%)', borderRadius: '50%', border: '4px solid #fff3b0', boxShadow: '0 0 20px #fff3b0, inset 0 0 20px #fff3b0', pointerEvents: 'none', animation: 'blink .6s 8' } });
         scene.append(ring); setTimeout(() => ring.remove(), 5000);
-        view.scrollLeft = p.x / 100 * scene.offsetWidth - view.clientWidth / 2; view.scrollTop = p.y / 100 * scene.offsetHeight - view.clientHeight / 2;
+        view.scrollTop = p.y / 100 * scene.offsetHeight - view.clientHeight / 2;
         SFX.bell(); game.dropItem('mirror'); mb.remove();
         toast('鏡子反射的光，照出了一隻雞的位置！小鏡子用完了。', 3200);
       } });
       body.append(mb);
     }
-    setTimeout(() => { view.scrollLeft = 0; view.scrollTop = 0; }, 100);
   }),
 
   /* ---------- B02 土地公的拐杖：滑動拼圖（數字華容道） ---------- */
@@ -77,9 +73,7 @@ const SIDE_GAMES = {
       if (tiles.every((k, i) => k === i)) { SFX.ok(); board.classList.add('okFlash'); setTimeout(res, 1100); }
     };
     draw();
-    const ref = el('img', { src: G.img, style: { width: '110px', borderRadius: '4px', border: '2px solid #c9a86b' } });
-    body.append(el('div', { class: 'note', text: '點空格旁邊的圖片，它就會滑進空格。' }), stepTxt, board,
-      el('div', { class: 'note', text: '原本的樣子：' }), ref);
+    body.append(el('div', { class: 'note', text: '點空格旁邊的圖片，它就會滑進空格。' }), stepTxt, board);
   }),
 
   /* ---------- B03 稻草人的願望：記憶翻牌（10 種） ---------- */
@@ -110,28 +104,10 @@ const SIDE_GAMES = {
     body.append(el('div', { class: 'note', text: '翻開兩張一樣的牌，就配成一對。' }), cnt, grid);
   }),
 
-  /* ---------- B04 白馬的鬃毛：迷宮找亡靈 ---------- */
+  /* ---------- B04 白馬的鬃毛：迷宮找亡靈（走出出口才判定，錯了換一張迷宮重來） ---------- */
   ghostMaze: (body, game) => new Promise(res => {
-    const C = 8, R = 10;
-    const rnd = seeded(20261225);
-    const walls = []; for (let i = 0; i < C * R; i++) walls.push({ n: 1, e: 1, s: 1, w: 1 });
-    const seen = new Set([0]); const stack = [0];
-    const link = (c, d) => { const o = { n: 's', s: 'n', e: 'w', w: 'e' }[d]; const t = { n: c - C, s: c + C, e: c + 1, w: c - 1 }[d]; walls[c][d] = 0; walls[t][o] = 0; };
-    while (stack.length) {
-      const c = stack[stack.length - 1], x = c % C, y = Math.floor(c / C);
-      const nb = [];
-      if (y > 0 && !seen.has(c - C)) nb.push(['n', c - C]);
-      if (x < C - 1 && !seen.has(c + 1)) nb.push(['e', c + 1]);
-      if (y < R - 1 && !seen.has(c + C)) nb.push(['s', c + C]);
-      if (x > 0 && !seen.has(c - 1)) nb.push(['w', c - 1]);
-      if (!nb.length) { stack.pop(); continue; }
-      const [d, n] = nb[Math.floor(rnd() * nb.length)];
-      link(c, d); seen.add(n); stack.push(n);
-    }
-    // 打通幾面牆，讓迷宮有好幾條路
-    for (let i = 0; i < 14; i++) { const c = Math.floor(rnd() * C * R); const x = c % C; if (x < C - 1) link(c, 'e'); else if (c >= C) link(c, 'n'); }
-    const start = (R - 1) * C, exit = C - 1;
-    // 亡靈：5 位要找的＋6 位很像的
+    const C = 10, R = 13;
+    const SEEDS = [20261225, 1225, 7788];
     const T = [
       { hair: 1, skin: 0, eye: 0, mouth: 0, mark: 0 },
       { hair: 3, skin: 1, eye: 1, mouth: 1, mark: 0 },
@@ -140,105 +116,143 @@ const SIDE_GAMES = {
       { hair: 4, skin: 0, eye: 1, mouth: 1, mark: 1 }
     ];
     const D = [
-      Object.assign({}, T[0], { mark: 2 }),
-      Object.assign({}, T[1], { skin: 2 }),
-      Object.assign({}, T[2], { hair: 1 }),
-      Object.assign({}, T[3], { eye: 1 }),
-      Object.assign({}, T[4], { mouth: 2 }),
-      Object.assign({}, T[0], { hair: 4 })
+      Object.assign({}, T[0], { mark: 2 }), Object.assign({}, T[1], { skin: 2 }), Object.assign({}, T[2], { hair: 1 }),
+      Object.assign({}, T[3], { eye: 1 }), Object.assign({}, T[4], { mouth: 2 }), Object.assign({}, T[0], { hair: 4 }),
+      Object.assign({}, T[3], { skin: 0 })
     ];
-    const ghosts = T.map((f, i) => ({ f, target: true, id: 't' + i })).concat(D.map((f, i) => ({ f, target: false, id: 'd' + i })));
-    const free = [...Array(C * R).keys()].filter(c => c !== start && c !== exit && c !== start + 1 && c !== start - C);
-    ghosts.forEach(g => { const k = Math.floor(rnd() * free.length); g.cell = free.splice(k, 1)[0]; });
-
-    const board = el('div', { style: { position: 'relative', display: 'grid', gridTemplateColumns: `repeat(${C},1fr)`, width: 'min(92vw, 440px)', aspectRatio: `${C}/${R}`, background: '#1d2a3a', border: '4px solid #0d1520', borderRadius: '6px', touchAction: 'none' } });
-    walls.forEach((w, i) => {
-      const b = '3px solid #c8d8ea';
-      const d = el('div', { style: { borderTop: w.n ? b : '3px solid transparent', borderRight: w.e ? b : '3px solid transparent', borderBottom: w.s ? b : '3px solid transparent', borderLeft: w.w ? b : '3px solid transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', fontWeight: 700, color: '#ffd27a', fontFamily: 'var(--sans)', position: 'relative' } });
-      if (i === exit) { d.textContent = '出口'; d.style.background = 'rgba(255,210,122,.18)'; d.style.borderTop = '3px solid transparent'; }
-      board.append(d);
-    });
-    const gEls = {};
-    ghosts.forEach(g => {
-      const e = el('div', { html: ghostFace(g.f, 64), style: { position: 'absolute', width: `${100 / C}%`, height: `${100 / R}%`, left: (g.cell % C) * 100 / C + '%', top: Math.floor(g.cell / C) * 100 / R + '%', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' } });
-      e.firstChild.style.width = '92%'; e.firstChild.style.height = '92%';
-      gEls[g.id] = e; board.append(e);
-    });
-    const horse = el('img', { src: A.ch('CH06'), style: { position: 'absolute', width: `${100 / C}%`, transition: 'left .12s, top .12s', pointerEvents: 'none', filter: 'drop-shadow(0 0 6px #fff7c0)', zIndex: 2 } });
-    board.append(horse);
-    const bar = el('div', { style: { display: 'flex', gap: '6px', minHeight: '52px', alignItems: 'center' } });
-    const cnt = el('div', { class: 'counter' });
-    let cur = start, got = [], done = false;
-    const upd = () => { cnt.textContent = `已經找到的亡靈：${got.length} / 5`; bar.innerHTML = ''; got.forEach(g => bar.append(el('div', { html: ghostFace(g.f, 48) }))); };
-    const draw = () => { horse.style.left = (cur % C) * 100 / C + '%'; horse.style.top = (Math.floor(cur / C) + .1) * 100 / R + '%'; };
-    const enter = () => {
-      const g = ghosts.find(g => g.cell === cur && !got.includes(g) && !g.gone);
-      if (g) {
-        if (g.target) { got.push(g); g.gone = true; gEls[g.id].remove(); SFX.pick(); toast('找到了！這位亡靈跟著白馬走了。', 1600); upd(); }
-        else if (!g.warned) { g.warned = true; SFX.bad(); toast('咦……這位好像和畫像不太一樣。', 1800); }
-      }
-      if (cur === exit) {
-        if (got.length === 5) { done = true; SFX.ok(); setTimeout(res, 900); }
-        else toast(`神明要找的亡靈還有 ${5 - got.length} 位沒帶到。`, 2000);
-      }
-    };
-    const tryMove = to => {
-      if (done || to === cur) return;
-      const dx = to % C - cur % C, dy = Math.floor(to / C) - Math.floor(cur / C);
-      const d = dx === 1 && !dy ? 'e' : dx === -1 && !dy ? 'w' : dy === 1 && !dx ? 's' : dy === -1 && !dx ? 'n' : null;
-      if (!d || walls[cur][d]) return;
-      cur = to; draw(); SFX.tick(); enter();
-    };
-    const cellAt = e => { const r = board.getBoundingClientRect(); const x = Math.floor((e.clientX - r.left) / r.width * C), y = Math.floor((e.clientY - r.top) / r.height * R); return x >= 0 && x < C && y >= 0 && y < R ? y * C + x : -1; };
-    let drag = false;
-    board.addEventListener('pointerdown', e => { drag = true; board.setPointerCapture(e.pointerId); const c = cellAt(e); if (c >= 0) tryMove(c); });
-    board.addEventListener('pointermove', e => { if (!drag) return; const c = cellAt(e); if (c >= 0) tryMove(c); });
-    board.addEventListener('pointerup', () => drag = false);
-    draw(); upd();
+    let attempt = 0;
     const portrait = () => game.modal('神明給的畫像', el('div', {},
       el('p', { class: 'mono', text: '要帶回來的就是這 5 位。看清楚他們的頭髮、膚色、眼睛、嘴巴和臉上的記號。' }),
       el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center' } }, T.map(f => el('div', { style: { background: '#fbf3df', border: '2px solid var(--ink2)', borderRadius: '8px', padding: '4px' }, html: ghostFace(f, 100) })))));
-    const arrows = el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3,54px)', gap: '6px' } });
-    [['', 0], ['▲', -C], ['', 0], ['◀', -1], ['', 0], ['▶', 1], ['', 0], ['▼', C], ['', 0]].forEach(([t, d]) => arrows.append(t ? el('button', { class: 'btn small', text: t, onclick: () => tryMove(cur + d) }) : el('span')));
-    body.append(el('button', { class: 'btn small gold', text: '看神明給的畫像', onclick: portrait }),
-      el('div', { class: 'note', text: '拖著白馬在迷宮裡走，走到亡靈身上就會帶走他。5 位都找到後，從「出口」離開。' }),
-      cnt, bar, board, arrows);
+
+    const build = () => {
+      body.innerHTML = '';
+      const rnd = seeded(SEEDS[attempt % SEEDS.length]);
+      const walls = []; for (let i = 0; i < C * R; i++) walls.push({ n: 1, e: 1, s: 1, w: 1 });
+      const link = (c, d) => { const o = { n: 's', s: 'n', e: 'w', w: 'e' }[d]; const t = { n: c - C, s: c + C, e: c + 1, w: c - 1 }[d]; walls[c][d] = 0; walls[t][o] = 0; };
+      const seen = new Set([0]); const stack = [0];
+      while (stack.length) {
+        const c = stack[stack.length - 1], x = c % C, y = Math.floor(c / C), nb = [];
+        if (y > 0 && !seen.has(c - C)) nb.push(['n', c - C]);
+        if (x < C - 1 && !seen.has(c + 1)) nb.push(['e', c + 1]);
+        if (y < R - 1 && !seen.has(c + C)) nb.push(['s', c + C]);
+        if (x > 0 && !seen.has(c - 1)) nb.push(['w', c - 1]);
+        if (!nb.length) { stack.pop(); continue; }
+        const [d, n] = nb[Math.floor(rnd() * nb.length)];
+        link(c, d); seen.add(n); stack.push(n);
+      }
+      for (let i = 0; i < 22; i++) { const c = Math.floor(rnd() * C * R); const x = c % C; if (x < C - 1) link(c, 'e'); else if (c >= C) link(c, 'n'); }
+      const start = (R - 1) * C, exit = C - 1;
+      // 亡靈分散放：彼此至少隔 3 格
+      const ghosts = T.map((f, i) => ({ f, target: true })).concat(D.map(f => ({ f, target: false })));
+      const used = [];
+      ghosts.forEach(g => {
+        for (let tries = 0; tries < 500; tries++) {
+          const c = Math.floor(rnd() * C * R);
+          const ok = c !== start && c !== exit && Math.abs(c % C - start % C) + Math.abs(Math.floor(c / C) - Math.floor(start / C)) > 2 &&
+            used.every(u => Math.abs(u % C - c % C) + Math.abs(Math.floor(u / C) - Math.floor(c / C)) >= 3);
+          if (ok || tries === 499) { g.cell = c; used.push(c); break; }
+        }
+      });
+      const board = el('div', { style: { position: 'relative', display: 'grid', gridTemplateColumns: `repeat(${C},1fr)`, width: 'min(94vw, 480px)', aspectRatio: `${C}/${R}`, background: '#1d2a3a', border: '4px solid #0d1520', borderRadius: '6px', touchAction: 'none' } });
+      walls.forEach((w, i) => {
+        const b = '3px solid #c8d8ea';
+        const d = el('div', { style: { borderTop: w.n ? b : '3px solid transparent', borderRight: w.e ? b : '3px solid transparent', borderBottom: w.s ? b : '3px solid transparent', borderLeft: w.w ? b : '3px solid transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 700, color: '#ffd27a', fontFamily: 'var(--sans)' } });
+        if (i === exit) { d.textContent = '出口'; d.style.background = 'rgba(255,210,122,.2)'; }
+        board.append(d);
+      });
+      ghosts.forEach(g => {
+        g.el = el('div', { html: ghostFace(g.f, 64), style: { position: 'absolute', width: `${100 / C}%`, height: `${100 / R}%`, left: (g.cell % C) * 100 / C + '%', top: Math.floor(g.cell / C) * 100 / R + '%', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' } });
+        g.el.firstChild.style.width = '96%'; g.el.firstChild.style.height = '96%';
+        board.append(g.el);
+      });
+      const horse = el('img', { src: A.ch('CH06'), style: { position: 'absolute', width: `${100 / C}%`, transition: 'left .12s, top .12s', pointerEvents: 'none', filter: 'drop-shadow(0 0 6px #fff7c0)', zIndex: 2 } });
+      board.append(horse);
+      const bar = el('div', { style: { display: 'flex', gap: '4px', minHeight: '46px', alignItems: 'center' } });
+      const cnt = el('div', { class: 'counter' });
+      let cur = start, got = [], done = false;
+      const upd = () => { cnt.textContent = `白馬帶著的亡靈：${got.length} / 5`; bar.innerHTML = ''; got.forEach(g => bar.append(el('div', { html: ghostFace(g.f, 42) }))); };
+      const draw = () => { horse.style.left = (cur % C) * 100 / C + '%'; horse.style.top = (Math.floor(cur / C) + .1) * 100 / R + '%'; };
+      const enter = () => {
+        const g = ghosts.find(g => g.cell === cur && !got.includes(g));
+        if (g) {
+          if (got.length >= 5) toast('白馬一次只能帶 5 位。', 1500);
+          else { got.push(g); g.el.remove(); SFX.pick(); upd(); }
+        }
+        if (cur === exit) {
+          if (got.length < 5) { toast(`白馬要帶著 5 位亡靈，才能離開迷宮。（現在 ${got.length} 位）`, 2200); return; }
+          done = true;
+          if (got.every(g => g.target)) { SFX.ok(); toast('神明說：就是他們！', 1800); setTimeout(res, 1200); }
+          else {
+            SFX.bad();
+            const wrong = got.filter(g => !g.target).length;
+            game.modal('神明搖搖頭', el('div', {},
+              el('p', { text: `帶回來的亡靈裡，有 ${wrong} 位不是畫像上的人。` }),
+              el('p', { class: 'mono', text: '迷宮變了。再看一次畫像，重新找一次吧！' }),
+              el('button', { class: 'btn red', text: '再來一次', onclick: e => { e.target.closest('.layer').remove(); attempt++; build(); } })));
+          }
+        }
+      };
+      const tryMove = to => {
+        if (done || to === cur) return;
+        const dx = to % C - cur % C, dy = Math.floor(to / C) - Math.floor(cur / C);
+        const d = dx === 1 && !dy ? 'e' : dx === -1 && !dy ? 'w' : dy === 1 && !dx ? 's' : dy === -1 && !dx ? 'n' : null;
+        if (!d || walls[cur][d]) return;
+        cur = to; draw(); SFX.tick(); enter();
+      };
+      const cellAt = e => { const r = board.getBoundingClientRect(); const x = Math.floor((e.clientX - r.left) / r.width * C), y = Math.floor((e.clientY - r.top) / r.height * R); return x >= 0 && x < C && y >= 0 && y < R ? y * C + x : -1; };
+      let drag = false;
+      board.addEventListener('pointerdown', e => { drag = true; board.setPointerCapture(e.pointerId); const c = cellAt(e); if (c >= 0) tryMove(c); });
+      board.addEventListener('pointermove', e => { if (!drag) return; const c = cellAt(e); if (c >= 0) tryMove(c); });
+      board.addEventListener('pointerup', () => drag = false);
+      draw(); upd();
+      const arrows = el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3,54px)', gap: '6px' } });
+      [['', 0], ['▲', -C], ['', 0], ['◀', -1], ['', 0], ['▶', 1], ['', 0], ['▼', C], ['', 0]].forEach(([t, d]) => arrows.append(t ? el('button', { class: 'btn small', text: t, onclick: () => tryMove(cur + d) }) : el('span')));
+      body.append(el('button', { class: 'btn small gold', text: '看神明給的畫像', onclick: portrait }),
+        el('div', { class: 'note', text: '拖著白馬在迷宮裡走，走到亡靈身上就會帶走他（一次最多 5 位）。帶滿 5 位後，從「出口」離開，神明才會告訴你對不對。' }),
+        cnt, bar, board, arrows);
+    };
+    build();
     setTimeout(portrait, 300);
   }),
 
-  /* ---------- B05 放馬火的燈：字謎點燈 ---------- */
-  lampRiddle: (body) => new Promise(res => {
-    const G = STORY.sideGames.lamps;
+  /* ---------- B05 放馬火的燈：記住亮的順序（每輪順序都不同） ---------- */
+  simon: (body) => new Promise(res => {
+    const lens = STORY.sideGames.simon.rounds;
     const scene = sceneBox('BG14');
-    const pos = [[12, 58], [30, 52], [50, 48], [70, 52], [88, 58], [21, 75], [50, 72], [79, 75]];
-    const lamps = G.chars.map((ch, i) => {
-      const l = el('button', { text: ch, style: { position: 'absolute', left: pos[i][0] + '%', top: pos[i][1] + '%', width: '15%', aspectRatio: '1', transform: 'translate(-50%,-50%)', borderRadius: '50%', border: '3px solid #f6d58a', fontSize: 'clamp(18px,6vw,30px)', fontWeight: 900, fontFamily: 'var(--serif)', padding: 0, transition: 'all .2s' } });
-      l.dataset.ch = ch; scene.append(l); return l;
+    const lamps = [];
+    const pos = [[15, 70], [32, 62], [50, 70], [68, 62], [85, 70], [50, 50]];
+    pos.forEach(([x, y], i) => {
+      const l = el('button', { style: { position: 'absolute', left: x + '%', top: y + '%', width: '15%', aspectRatio: '1', transform: 'translate(-50%,-50%)', borderRadius: '50%', border: '3px solid #f6d58a', background: 'radial-gradient(circle,#6b4a1e,#2a1a08)', boxShadow: '0 0 6px rgba(0,0,0,.6)', transition: 'all .15s', padding: 0 } });
+      l.dataset.i = i; lamps.push(l); scene.append(l);
     });
-    const light = (l, on) => { l.style.background = on ? 'radial-gradient(circle,#fff6c8,#ffb43c 55%,#d2601a)' : 'radial-gradient(circle,#6b4a1e,#2a1a08)'; l.style.color = on ? '#5a1a05' : '#f6d58a'; l.style.boxShadow = on ? '0 0 28px 10px #ffb43c' : '0 0 6px rgba(0,0,0,.6)'; };
-    lamps.forEach(l => light(l, false));
-    const qBox = el('div', { class: 'qText', style: { color: '#ffe7b0', textAlign: 'center', padding: '0 8px' } });
-    const shown = el('div', { class: 'sentence', style: { color: '#ffd27a', minHeight: '1.6em', letterSpacing: '6px' } });
-    let qi = 0, input = [], lock = false;
-    const reset = () => { input = []; lamps.forEach(l => light(l, false)); shown.textContent = ''; };
-    const showQ = () => { reset(); qBox.textContent = G.questions[qi].q; };
+    const msg = el('div', { class: 'counter', text: '準備好了就按「開始」' });
+    const startBtn = el('button', { class: 'btn red small', text: '開始' });
+    body.append(msg, scene, startBtn);
+    const light = (i, on) => { const l = lamps[i]; l.style.background = on ? 'radial-gradient(circle,#fff6c8,#ffb43c 55%,#d2601a)' : 'radial-gradient(circle,#6b4a1e,#2a1a08)'; l.style.boxShadow = on ? '0 0 28px 10px #ffb43c' : '0 0 6px rgba(0,0,0,.6)'; };
+    // 每一輪各自產生一組順序，三輪都不一樣
+    const rnd = seeded(1225);
+    const seqs = lens.map(n => { const q = []; while (q.length < n) { const v = Math.floor(rnd() * 6); if (q[q.length - 1] !== v) q.push(v); } return q; });
+    let round = 0, input = [], accepting = false;
+    const play = async () => {
+      accepting = false; input = [];
+      msg.textContent = `第 ${round + 1} 輪：仔細看燈亮的順序`;
+      await wait(800);
+      for (const i of seqs[round]) { light(i, true); SFX.tone(400 + i * 90, .3, 'triangle', .12); await wait(600); light(i, false); await wait(250); }
+      msg.textContent = `第 ${round + 1} 輪：照順序點燈（${seqs[round].length} 盞）`; accepting = true;
+    };
     lamps.forEach(l => l.onclick = () => {
-      if (lock || input.includes(l)) return;
-      const ans = G.questions[qi].a;
-      input.push(l); light(l, true); SFX.tone(420 + input.length * 60, .25, 'triangle', .12);
-      shown.textContent = input.map(x => x.dataset.ch).join('');
-      const sofar = shown.textContent;
-      if (!ans.startsWith(sofar)) {
-        lock = true; SFX.bad(); toast('燈熄了……順序不對，再想想看。', 1600);
-        setTimeout(() => { reset(); lock = false; }, 1100); return;
-      }
-      if (sofar === ans) {
-        lock = true; SFX.ok();
-        setTimeout(() => { lock = false; qi++; if (qi >= G.questions.length) res(); else showQ(); }, 1300);
+      if (!accepting) return;
+      const i = +l.dataset.i; light(i, true); setTimeout(() => light(i, false), 250); SFX.tone(400 + i * 90, .25, 'triangle', .12);
+      input.push(i);
+      if (seqs[round][input.length - 1] !== i) { accepting = false; SFX.bad(); msg.textContent = '順序不對，再看一次！'; setTimeout(play, 1300); return; }
+      if (input.length === seqs[round].length) {
+        accepting = false; round++; SFX.ok();
+        if (round >= seqs.length) { msg.textContent = `${seqs.length} 輪都成功了！`; setTimeout(res, 900); }
+        else { msg.textContent = '成功！下一輪的順序不一樣了'; setTimeout(play, 1400); }
       }
     });
-    showQ();
-    body.append(qBox, scene, shown, el('button', { class: 'btn small', text: '全部熄掉重來', onclick: () => !lock && reset() }));
+    startBtn.onclick = () => { startBtn.remove(); play(); };
   }),
 
   /* ---------- B06 阿母的飯糰：找不同（好幾張） ---------- */
@@ -268,21 +282,29 @@ const SIDE_GAMES = {
     play();
   }),
 
-  /* ---------- B07 石敢當的臉：旋轉拼圖（整面石壁） ---------- */
+  /* ---------- B07 石敢當的臉：旋轉拼圖（三題） ---------- */
   rotate: (body) => new Promise(res => {
-    const G = STORY.sideGames.rotate;
+    const imgs = STORY.sideGames.rotate;
     const rnd = seeded(888);
-    const grid = el('div', { style: { display: 'grid', gridTemplateColumns: `repeat(${G.cols},1fr)`, gap: '2px', width: `min(${G.cols * 40}vw, ${G.cols * 150}px)`, background: '#3d2a18', padding: '2px', borderRadius: '6px' } });
-    const rot = [];
-    const check = () => { if (rot.every(r => r % 4 === 0)) { SFX.ok(); grid.classList.add('okFlash'); setTimeout(res, 1000); } };
-    for (let k = 0; k < G.cols * G.rows; k++) {
-      rot.push(1 + Math.floor(rnd() * 3));
-      const c = k % G.cols, r = Math.floor(k / G.cols);
-      const t = el('button', { style: { padding: 0, border: 0, aspectRatio: '1', backgroundImage: `url(${G.img})`, backgroundSize: `${G.cols * 100}% ${G.rows * 100}%`, backgroundPosition: `${G.cols > 1 ? c * 100 / (G.cols - 1) : 0}% ${r * 100 / (G.rows - 1)}%`, transform: `rotate(${rot[k] * 90}deg)`, transition: 'transform .25s' } });
-      t.onclick = () => { if (rot.every(x => x % 4 === 0)) return; rot[k]++; t.style.transform = `rotate(${rot[k] * 90}deg)`; SFX.tick(); check(); };
-      grid.append(t);
-    }
-    body.append(grid);
+    let ri = 0;
+    const play = () => {
+      body.innerHTML = '';
+      const src = imgs[ri];
+      const grid = el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '3px', width: 'min(86vw, 380px)', aspectRatio: '1', background: '#3d2a18', padding: '3px', borderRadius: '6px' } });
+      const rot = [];
+      for (let k = 0; k < 9; k++) {
+        rot.push(1 + Math.floor(rnd() * 3));
+        const t = el('button', { style: { padding: 0, border: 0, backgroundImage: `url(${src})`, backgroundSize: '300% 300%', backgroundPosition: `${(k % 3) * 50}% ${Math.floor(k / 3) * 50}%`, transform: `rotate(${rot[k] * 90}deg)`, transition: 'transform .25s' } });
+        t.onclick = () => {
+          if (rot.every(r => r % 4 === 0)) return;
+          rot[k]++; t.style.transform = `rotate(${rot[k] * 90}deg)`; SFX.tick();
+          if (rot.every(r => r % 4 === 0)) { SFX.ok(); grid.classList.add('okFlash'); setTimeout(() => { ri++; if (ri >= imgs.length) res(); else { SFX.bell(); play(); } }, 1200); }
+        };
+        grid.append(t);
+      }
+      body.append(el('div', { class: 'counter', text: `第 ${ri + 1} / ${imgs.length} 題` }), grid);
+    };
+    play();
   }),
 
   /* ---------- B08 黑狗烏仔：黑暗中跟著腳印走 ---------- */
